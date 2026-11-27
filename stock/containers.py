@@ -253,7 +253,7 @@ def consumer_policy(source, filename):
         for key in ("ENABLE_LINTERS", "DISABLE_ERRORS_LINTERS"):
             policy.setdefault(key, bundled[key])
     # Consume only the declared policy fields. Never run the legacy PRE/POST commands.
-    enabled = set(policy["ENABLE_LINTERS"])
+    enabled = set(policy["ENABLE_LINTERS"]) - set(policy.get("DISABLE_LINTERS", ()))
     advisory = set(policy.get("DISABLE_ERRORS_LINTERS", ()))
     arguments = policy.get("REPOSITORY_SEMGREP_ARGUMENTS", "")
     if isinstance(arguments, str):
@@ -497,8 +497,53 @@ def zizmor_arguments(consumer, advisory):
     ]
 
 
+def run_tool(key, args, source, options, command_line):
+    if key != "PYTHON_PYRIGHT" or args.pyright_project is None:
+        return run_scanner(options, command_line)
+
+    with tempfile.TemporaryDirectory(prefix="stock-pyright-") as directory:
+        environment = Path(directory)
+        image = command_line[0]
+        owner = [] if args.rootless else ["--user", f"{os.getuid()}:{os.getgid()}"]
+        setup = run_scanner(
+            [
+                *mount(source, SOURCE),
+                *mount(environment, "/stock-env", writable=True),
+                *owner,
+                "--cap-drop=ALL",
+                "--env",
+                "UV_PROJECT_ENVIRONMENT=/stock-env/.venv",
+                "--entrypoint",
+                "uv",
+            ],
+            [
+                image,
+                "sync",
+                "--project",
+                str(args.pyright_project),
+                "--locked",
+                "--no-install-project",
+                "--no-cache",
+                "--link-mode",
+                "copy",
+            ],
+        )
+        LOGGER.info("%s", setup.stdout.rstrip())
+        setup.check_returncode()
+        return run_scanner(
+            [
+                *options,
+                *mount(environment, "/stock-env"),
+                "--env",
+                # Read site-packages without invoking the dependency environment's Python.
+                "PYTHON_PYRIGHT_ARGUMENTS=--level error --venvpath /stock-env",
+            ],
+            command_line,
+        )
+
+
 def scan_one(key, digest, args, source, image_task):
-    reports, base, advisory = args.reports, args.base, args.advisory
+    reports, base, advisory = args.reports, "" if key in args.full_linters else args.base, args.advisory
     if args.consumer:
         blocking = args.consumer.blocking
         advisory = advisory or (key not in blocking and CURRENT_KEYS.get(key) not in blocking)
@@ -554,7 +599,7 @@ def scan_one(key, digest, args, source, image_task):
         options += ["--env", f"{name}={value}"]
 
     start = time.monotonic()
-    proc = run_scanner(options, command_line)
+    proc = run_tool(key, args, source, options, command_line)
     (report_dir / "console.log").write_text(proc.stdout)
     elapsed = round(time.monotonic() - start, 2)
     status = proc.returncode
@@ -650,6 +695,7 @@ def pr_linters(args, lock, keys):
         key
         for key in keys
         if selectors[key] is None
+        or key in args.full_linters
         or any(
             selected_file(source, name, selectors[key])
             for name in (args.diff if key == "ACTION_ZIZMOR" else args.changed_files)
@@ -701,14 +747,24 @@ def scan_linter(key, digest, args, image_task=None):
         return scan_one(key, digest, args, source, image_task)
 
 
-def prepare_pyright_project(args, keys):
-    if args.pyright_project is None or "PYTHON_PYRIGHT" not in keys:
-        return
-    source = args.source
-    project = checkout_file(source, args.pyright_project / "pyproject.toml").parent
-    checkout_file(source, project / "uv.lock")
-    setup = command("uv", "sync", "--project", str(project), "--locked", "--no-install-project", cwd=source)
-    LOGGER.info("%s", setup.stdout.rstrip())
+def full_scan_linters(args):
+    changed = set(map(Path, args.diff))
+    configs = args.consumer.configs if args.consumer else {}
+    workflow_linters = ("ACTION_ACTIONLINT", "ACTION_ZIZMOR")
+    linters = {key for key in workflow_linters if configs.get(key) in changed or args.consumer_config in changed}
+    project_inputs = ("pyproject.toml", "uv.lock", ".python-version")
+    inputs = {
+        Path("pyrightconfig.json"),
+        args.consumer_config,
+        configs.get("PYTHON_PYRIGHT"),
+        Path("stock.mega-linter.yml"),
+    }
+    inputs.update(map(Path, project_inputs))
+    if args.pyright_project is not None:
+        inputs.update(args.pyright_project / name for name in project_inputs)
+    if not inputs.isdisjoint(changed):
+        linters.add("PYTHON_PYRIGHT")
+    return linters
 
 
 def scan(args):
@@ -724,6 +780,7 @@ def scan(args):
     keys = select_linter_keys(lock, args.linter, args.is_pull_request)
     skipped = []
     skipped_scans = []
+    args.full_linters = set()
     base = args.base
     if base:
         if not re.fullmatch("[0-9a-f]{40}", base):
@@ -737,13 +794,13 @@ def scan(args):
         args.changed_files = [
             name for name in args.diff if (source / name).is_file() and not (source / name).is_symlink()
         ]
+        args.full_linters = full_scan_linters(args)
         selected = pr_linters(args, image_lock, keys)
         skipped = [key for key in keys if key not in selected]
         # The repository scans dominate the PR's critical path. Start both
         # before the shorter file checks fill the executor.
         keys = sorted(selected, key=lambda key: key != "REPOSITORY_SEMGREP")
         LOGGER.info("Selected %d linters; skipped %d without changed inputs", len(keys), len(skipped))
-    prepare_pyright_project(args, keys)
     cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
     docker_info = docker("info", "--format", "{{.NCPU}}\n{{json .SecurityOptions}}")
     daemon_cpus, security_options = docker_info.stdout.splitlines()
@@ -827,7 +884,13 @@ def main():
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--base", default="")
     parser.add_argument("--consumer-config", type=Path, help="Match an existing repository MegaLinter policy via uv")
-    parser.add_argument("--pyright-project", type=Path, help="Prepare a lockfile-backed uv project before Pyright")
+    project_input = os.environ.get("STOCK_PYRIGHT_PROJECT")
+    parser.add_argument(
+        "--pyright-project",
+        type=Path,
+        default=project_input if project_input else None,
+        help="Prepare a lockfile-backed uv project before Pyright (set venv to .venv in the Pyright config)",
+    )
     parser.add_argument("--semgrep-config", type=Path, help="Repository-relative Semgrep rules")
     parser.add_argument("--semgrep-pr-scope", choices=("auto", "full"), default="auto")
     parser.add_argument("--semgrep-targets", default="", help="Newline-separated Git pathspecs for explicit targets")
@@ -848,6 +911,10 @@ def main():
         parser.error("--semgrep-targets requires --semgrep-config")
     if args.semgrep_config:
         args.semgrep_config = checkout_file(args.source.resolve(), args.semgrep_config)
+    if args.pyright_project is not None:
+        source = args.source.resolve()
+        args.pyright_project = checkout_file(source, args.pyright_project / "pyproject.toml").parent
+        checkout_file(source, args.pyright_project / "uv.lock")
     sys.exit(scan(args))
 
 

@@ -14,7 +14,7 @@ inputs:
     description: Existing MegaLinter policy to preserve the consumer's blocking checks in the per-linter runtime
     default: ""
   pyright-project:
-    description: Optional repository-relative uv project for Pyright in the per-linter runtime
+    description: Optional repository-relative uv project for per-linter Pyright. Set venv to .venv in the Pyright config.
     default: ""
   semgrep-config:
     description: Optional repository-relative Semgrep rule file for a separate local-rule scan
