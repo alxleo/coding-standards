@@ -4,7 +4,7 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 
 ## Architecture
 
-- **Offline-first CI.** The image includes schemas, Semgrep rules, the Trivy database and linter configs. Network-dependent checks such as zizmor pin verification and Trivy CVE scans run on a schedule. This makes default CI deterministic, avoids network latency and supports air-gapped use.
+- **Offline-first CI.** The image includes schemas, Semgrep rules and linter configs. Network-dependent checks such as zizmor pin verification and Trivy CVE scans run on a schedule. This makes default CI deterministic, avoids network latency and supports air-gapped use.
 
   Consumers can opt in to online checks with token passthrough via an env file or Git credential store. The default requires no token.
 - **MegaLinter cupcake base** — covers 18/34 tools. No larger flavor fills gaps.
@@ -23,12 +23,9 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 - **pyright standard mode**: catches hallucinated APIs, wrong args, type bugs. Works without deps for stdlib + typeshed (~600 packages). reportMissingImports: warning.
 - ty (Astral): 15% conformance. Revisit H2 2026.
 
-### Security: trivy + semgrep only
+### Security scanning
 
-- checkov/kics: IaC overlap with trivy. Noisy, slow.
-- grype: vuln overlap with trivy.
-- syft: no SBOM consumer.
-- Trivy is checksum-pinned to a post-incident release. MegaLinter re-enabled Trivy after the upstream incident was resolved.
+The legacy image includes Semgrep. Its PR self-lint skips the whole-repository Semgrep pass. The published image vulnerability scan runs independently on a schedule.
 
 ### Secrets: Betterleaks with full Git history
 
@@ -135,7 +132,7 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 
 ### Reporters
 
-- TAP: OFF. Breaks project-mode linters (trivy, commitlint, knip).
+- TAP: OFF. Breaks project-mode linters (commitlint, knip).
 - JSON: ON (detailed). Our reporting script reads this.
 - GitHub Status/Comment: OFF. We post statuses ourselves (Gitea compat).
 - Markdown Summary: ON. GitHub step summary, harmless no-op on Gitea.
@@ -204,7 +201,9 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 
 ### Monorepo scoping
 
-FILTER_REGEX_INCLUDE/EXCLUDE only works for file-mode linters (shellcheck, ruff, yamllint). Project-mode linters (trivy, semgrep, gitleaks, conftest, knip, etc.) ignore it entirely. For monorepos like home-network: single MegaLinter run + tool-native scoping:
+`FILTER_REGEX_INCLUDE` and `FILTER_REGEX_EXCLUDE` apply to file-mode linters such as ShellCheck, Ruff and yamllint. Project-mode linters such as Semgrep, Gitleaks, Conftest and Knip ignore those filters.
+
+For monorepos, run MegaLinter once and scope each tool through its own configuration.
 
 - ruff: per-file-ignores in ruff.toml
 - ansible-lint: exclude_paths in .ansible-lint

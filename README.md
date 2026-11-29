@@ -32,7 +32,7 @@ Call [Pull request scope](.github/workflows/pr-scope.yml) from a job in your exi
 
 Add the scope job to `needs` for checks independent of Markdown, such as workflow YAML lint. Set optional `runner` to reuse an existing Linux runner label.
 
-Set `full-validation-paths` to a single-line JSON array of Markdown build inputs. For a README declared in package metadata, use `'["README.md"]'`. A matching change runs full validation.
+Set `full-validation-paths` to a single-line JSON array of build inputs ending in `.md`. For a README declared in package metadata, use `'["README.md"]'`. A matching change runs full validation.
 
 ```yaml
 needs: change-scope
@@ -53,7 +53,7 @@ Run Markdown lint, text hygiene and secret scanning in both lanes. The default `
 | `*.js`/`*.ts`/`*.tsx` | eslint, prettier, typescript, knip, oxlint |
 | `*.sh` | shellcheck, shfmt |
 | `*.md` | rumdl |
-| `Dockerfile` | hadolint, trivy, dclint |
+| `Dockerfile` | hadolint, dclint |
 | `docker-compose.yml` | conftest (healthchecks, resource limits, security) |
 | `*.tf` | tflint |
 | `*.yml`/`*.yaml` | yamllint, prettier, v8r (schema validation) |
@@ -62,15 +62,14 @@ Run Markdown lint, text hygiene and secret scanning in both lanes. The default `
 | `package.json` | npm-audit, license-checker, knip, publint |
 | `pyproject.toml` | deptry, import-linter |
 | `.github/workflows/` | actionlint, zizmor |
-| Any code | semgrep (security), gitleaks (secrets), trivy (vulnerabilities) |
+| Repository-wide | Betterleaks (secrets), plus full Semgrep on scheduled and other non-PR runs |
 | Any repo | repo-standards (tells you what's missing) |
 
 ## Add your own rules
 
-Drop a directory — runs alongside baked rules, zero config:
-
-- **`.semgrep/`** — custom pattern-matching rules
-- **`policy/`** + `conftest.toml` — custom structural validation policies
+- **`.semgrep/`** adds custom rules to a full Semgrep run in the coding-standards image.
+- For a PR check with local Semgrep rules, use the stock per-linter workflow with `semgrep-config`. It checks eligible changed files and reports when it skips the scan.
+- **`policy/`** plus `conftest.toml` adds custom structural validation policies.
 
 ## Customize
 
