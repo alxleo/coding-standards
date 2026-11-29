@@ -6,41 +6,61 @@ Algorithms and techniques for answering "how hard is it to make a correct change
 
 ### 1. Blast Radius (filename reference count)
 
-**What:** Grep every filename across scannable files, count references. **Source:** Custom — no existing tool covers config-to-code references. **Implementation:** `scripts/blast_radius.py` → `compute_blast_radius()` **Strengths:** Language-agnostic, catches config refs that AST tools miss. **Weaknesses:** False positives from substring matches (e.g., `test.py` matches `pytest.py`). No semantic understanding — can't tell if a string is a reference or documentation. **Evaluation:** Does it correctly identify all files that need updating when a config changes? Test: rename a file, does the tool flag all stale references?
+Count text references to each filename across scannable files. The custom `scripts/blast_radius.py` function `compute_blast_radius()` finds config-to-code references across languages, including ones AST tools miss.
+
+Substring matching can confuse `test.py` with `pytest.py` or count a mention in docs as a reference. To evaluate coverage, rename a file and check whether the scan flags every stale reference.
 
 ### 2. Temporal Coupling (Jaccard similarity on git co-changes)
 
-**What:** From git history, find files that always change together. **Source:** Zimmermann et al. (2005) "Mining Version Histories to Guide Software Changes." Noise filters from CodeScene. **Formula:** `coupling(A,B) = co_changes(A,B) / (changes(A) + changes(B) - co_changes(A,B))` **Implementation:** `scripts/blast_radius.py` → `compute_temporal_coupling()` **Strengths:** Catches implicit coupling that no static analysis can see. **Weaknesses:** Requires sufficient history (min commits). Pairwise only — misses multi-file patterns. **Evaluation:** Does it predict which files are missing from a PR? Test: for historical PRs that had follow-up fixes, would the tool have flagged the missing file?
+Find pairs of files that change together in Git history. Zimmermann et al. (2005), “Mining Version Histories to Guide Software Changes,” describes the method. Noise filters come from CodeScene.
+
+`coupling(A,B) = co_changes(A,B) / (changes(A) + changes(B) - co_changes(A,B))`
+
+`compute_temporal_coupling()` in `scripts/blast_radius.py` finds implicit coupling missed by static analysis. It needs enough commits and only covers pairs. Evaluate it on historical PRs with follow-up fixes by checking whether it would have flagged the missing files.
 
 ### 3. CIRank (PageRank weighted by co-change frequency)
 
-**What:** PageRank on dependency graph where edge weights are co-change counts. **Source:** Wang et al. (2014) "Network-Based Analysis of Software Change Propagation." Correlation 0.52-0.81 with actual change propagation. **Implementation:** `scripts/blast_radius.py` → `compute_criticality()` **Strengths:** Identifies files whose changes propagate furthest. **Weaknesses:** Static ranking — doesn't adapt to what you're working on now. **Evaluation:** Do the top-ranked files correlate with files that cause the most follow-up changes in git history?
+Run PageRank over a dependency graph weighted by co-change counts. Wang et al. (2014), “Network-Based Analysis of Software Change Propagation,” reported correlations of 0.52–0.81 with actual propagation.
+
+`compute_criticality()` in `scripts/blast_radius.py` ranks files by how far their changes spread. The ranking is static. Check whether the top-ranked files cause the most follow-up changes in Git history.
 
 ### 4. Naming Entropy (Shannon entropy per directory)
 
-**What:** Classify filenames by convention (kebab, snake, camel, etc), compute entropy. **Source:** Standard information theory. Yakubov et al. (2025) showed naming affects LLM accuracy (34.2% vs 16.6% exact match). **Implementation:** `scripts/blast_radius.py` → `compute_naming_entropy()` **Strengths:** Simple, fast, directly actionable (rename offending files). **Weaknesses:** Doesn't measure content consistency, only naming. Some mixed conventions are intentional (.dotfiles vs scripts). **Evaluation:** Does reducing entropy correlate with fewer naming-related mistakes?
+Classify filenames by conventions such as kebab, snake and camel case, then compute entropy. Yakubov et al. (2025) measured 34.2% versus 16.6% exact match for LLM accuracy under different naming conditions.
+
+`compute_naming_entropy()` in `scripts/blast_radius.py` quickly identifies rename candidates. It measures names only, and some mixes are intentional, such as dotfiles versus scripts. Check whether lower entropy correlates with fewer naming mistakes.
 
 ### 5. Personalized PageRank (context-aware criticality)
 
-**What:** Instead of uniform PageRank, boost files being worked on. "Given I'm editing ruff.toml, which OTHER files become more critical?" **Source:** Aider's repomap (2023). Uses NetworkX personalized PageRank. Context-window utilization 4.3-6.5% vs 54-70% for iterative search. **Implementation:** `scripts/blast_radius.py` → `_personalized_pagerank()`, used in `pr_review()` **Strengths:** Context-aware — ruff.toml criticality jumps from 0.059 (static) to 0.281 (personalized when editing it). **Weaknesses:** Sensitive to personalization weights (currently 100:1 ratio). **Evaluation:** For a given set of changed files, does personalized ranking surface the actually-needed files higher than static CIRank?
+Personalize PageRank around the files being edited. Aider's 2023 repomap uses NetworkX personalized PageRank and reports 4.3–6.5% context-window utilization versus 54–70% for iterative search.
+
+`pr_review()` calls `_personalized_pagerank()` in `scripts/blast_radius.py`. Editing `ruff.toml` raises its score from 0.059 to 0.281. Results are sensitive to the current 100:1 weighting. Compare with static CIRank on the same changes to see which better ranks the files actually needed.
 
 ### 6. Python AST Import Graph
 
-**What:** Parse Python `import` / `from X import Y` statements via stdlib `ast` module. Build actual import dependency graph. **Source:** Standard static analysis. Tree-sitter and Depwire do this for multiple languages. **Implementation:** `scripts/blast_radius.py` → `_extract_python_imports()`, edges fed into `_build_dependency_graph()` **Strengths:** More precise than grep for .py files. Resolves `import manifest_schema` to `scripts/manifest_schema.py`. **Weaknesses:** Python only. Doesn't handle dynamic imports (`importlib.import_module`). Ambiguous stems (two files with same name) safely unresolved. **Evaluation:** Does the AST graph catch import-chain dependencies that grep misses?
+Use Python's `ast` module to turn `import` and `from ... import ...` statements into dependency edges. `_extract_python_imports()` feeds `_build_dependency_graph()` in `scripts/blast_radius.py`. Tree-sitter and Depwire cover multiple languages.
+
+The Python graph resolves `import manifest_schema` to `scripts/manifest_schema.py` more precisely than grep. It skips ambiguous stems and dynamic imports such as `importlib.import_module`. Check which import-chain dependencies it finds that grep misses.
 
 ## Planned — To Implement and Evaluate
 
 ### 7. Multi-file Association Rules (Apriori algorithm)
 
-**What:** Beyond pairwise coupling — find rules like "when A AND B change, C almost always changes too." **Source:** Zimmermann et al. (2005) ROSE tool. Agrawal & Srikant (1994) Apriori algorithm. **Implementation status:** Not yet. ~80 lines. Needs more git history to be useful. **Expected improvement:** Catches trio+ patterns (Dockerfile + .mega-linter-default.yml + plugins/*.yml always change together). **Evaluation:** Do multi-file rules predict missing files better than pairwise Jaccard? Test: measure precision/recall against historical multi-file commits.
+Mine rules such as “when A and B change, C usually changes too.” Zimmermann et al. (2005) used ROSE. Agrawal and Srikant (1994) described Apriori.
+
+This is unimplemented, estimated at about 80 lines and useful with more Git history. It could find recurring groups such as the Dockerfile, `.mega-linter-default.yml` and plugin YAML. Compare precision and recall with pairwise Jaccard on historical multi-file commits.
 
 ### 8. Conceptual Coupling (TF-IDF / LSI on file contents)
 
-**What:** Files that discuss similar concepts (same identifiers, comments, variable names) are semantically coupled. **Source:** Kagdi, Gethers & Poshyvanyk (2013). Combined with temporal+structural, improved F-measure 14-21%. **Implementation status:** Not yet. ~50 lines using sklearn TF-IDF or simple term frequency. **Expected improvement:** New signal dimension — catches "these files are about the same thing" even without references or co-changes. **Evaluation:** Does conceptual coupling identify related files that structural and temporal coupling miss? Test: find file pairs with high conceptual similarity but zero blast radius and zero coupling — are they actually related?
+Measure conceptual coupling through shared identifiers, comments and variable names. Kagdi, Gethers and Poshyvanyk (2013) reported a 14–21% F-measure improvement when combining conceptual, temporal and structural signals.
+
+This is unimplemented, estimated at about 50 lines with scikit-learn TF-IDF or term frequency. Evaluate file pairs with high conceptual similarity, zero blast radius and zero temporal coupling to see whether they are related.
 
 ### 9. Topology Analysis (fan-in, fan-out, bridge nodes)
 
-**What:** Beyond PageRank — identify structural patterns. Fan-in (hub), fan-out (authority), bridge (bottleneck between clusters). **Source:** Robillard (2008) "Topology Analysis of Software Dependencies" (ACM TOSEM). **Implementation status:** Not yet. ~30 lines using NetworkX centrality functions. **Expected improvement:** Identifies architectural roles — "this file is the only connection between CI and scripts." **Evaluation:** Do bridge nodes correlate with files that cause cross-module breakage?
+Use graph topology to find fan-in hubs, fan-out authorities and bridges between clusters. See Robillard (2008), “Topology Analysis of Software Dependencies,” ACM TOSEM.
+
+This is unimplemented, estimated at about 30 lines with NetworkX centrality functions. It could identify the sole connection between CI and scripts. Check whether bridge nodes correlate with cross-module breakage.
 
 ### 10. Transformer + Program Dependence Graphs
 

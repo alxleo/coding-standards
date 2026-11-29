@@ -4,7 +4,9 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 
 ## Architecture
 
-- **No runtime network calls** — the CI image is offline-first. All schemas, semgrep rules, trivy DB, and linter configs are baked at build time. Network-dependent checks (zizmor pin verification, trivy CVE scanning) run in scheduled workflows, not CI. This gives deterministic results, eliminates latency from external services, and works in air-gapped environments. Token passthrough (env-file, git credential store) exists for consumers who opt into online checks, but the default path needs no token.
+- **Offline-first CI.** The image includes schemas, Semgrep rules, the Trivy database and linter configs. Network-dependent checks such as zizmor pin verification and Trivy CVE scans run on a schedule. This makes default CI deterministic, avoids network latency and supports air-gapped use.
+
+  Consumers can opt in to online checks with token passthrough via an env file or Git credential store. The default requires no token.
 - **MegaLinter cupcake base** — covers 18/34 tools. No larger flavor fills gaps.
 - **Custom Docker image** — FROM cupcake + 16 custom tools as plugins/installs.
 - **Multi-arch** via Custom Flavor Builder — amd64 (Gitea/GHA) + arm64 (Mac). All our tools are arm64-compatible.
@@ -152,7 +154,9 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 ### PRE_COMMANDS
 
 - git safe.directory + autocrlf fix (Docker UID mismatch).
-- Copy only `.editorconfig` and `.v8rignore` to the workspace for their native discovery protocols. CLI-addressable configs use `_CONFIG_FILE` and the rules directory instead. Since MegaLinter 10, a file in the rules directory also satisfies `active_only_if_file_found`, so the bundled commitlint, ls-lint and codespell configs switch those linters on for every consumer. commitlint lints only the last commit (`--last`), which a shallow checkout still has.
+- Copy only `.editorconfig` and `.v8rignore` to the workspace for native discovery. CLI-addressable configs use `_CONFIG_FILE` and the rules directory.
+
+  Since MegaLinter 10, a rules-directory file satisfies `active_only_if_file_found`. The bundled configs activate commitlint, ls-lint and codespell for every consumer. Commitlint checks only the last commit (`--last`), which even a shallow checkout includes.
 - npm ci guard (runs only if package-lock.json exists).
 
 ### Self-lint: MEGALINTER_CONFIG override
@@ -186,7 +190,9 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 
 ### Performance optimizations applied
 
-- Repo manifest: change-impact metrics moved to the explicit `measure` / `blast-radius` path. They are advisory and their filename-by-source scan dominated homelab's blocking lint time before any linter started. Deprecated manifest keys remain numeric zero sentinels for schema compatibility. Manifest checks share one Git-aware workspace inventory instead of repeatedly walking excluded and generated directories.
+- Move advisory change-impact metrics to explicit `measure` and `blast-radius` runs. The filename-by-source scan dominated one consumer's blocking check before linting started.
+
+  Deprecated manifest keys remain numeric zero sentinels for schema compatibility. Manifest checks share one Git-aware inventory to avoid repeatedly walking excluded and generated directories.
 - Semgrep: cached rulesets as JSON at build time (23.5s → 18.5s). Eliminates network fetch + YAML parsing (json.loads is 381x faster than ruamel.yaml). Rules refresh on image rebuild.
 - v8r ignore patterns: 28.5s → 5.7s (was validating files in node_modules/megalinter-reports)
 - Lychee cache + timeout: 19s → 1.8s (network timeout storms on transient 502s)

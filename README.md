@@ -28,14 +28,22 @@ No `.mega-linter.yml` needed — the image auto-detects your stack.
 
 ## Skip build and lint on Markdown-only pull requests
 
-Call [Pull request scope](.github/workflows/pr-scope.yml) from a job in an existing workflow. Pin `alxleo/coding-standards/.github/workflows/pr-scope.yml` to a reviewed commit and give the calling job `contents: read`. Add that job to `needs` for jobs whose validation is independent of Markdown content, such as a job that lints workflow YAML. Set the optional `runner` input to reuse an existing Linux runner label. Set `full-validation-paths` to a single-line JSON array of build inputs that end in `.md`, such as `'["README.md"]'` for a README declared in package metadata. Any change to a matching path runs full validation.
+Call [Pull request scope](.github/workflows/pr-scope.yml) from a job in your existing workflow. Pin `alxleo/coding-standards/.github/workflows/pr-scope.yml` to a reviewed commit and give the calling job `contents: read`.
+
+Add the scope job to `needs` for checks independent of Markdown, such as workflow YAML lint. Set optional `runner` to reuse an existing Linux runner label.
+
+Set `full-validation-paths` to a single-line JSON array of Markdown build inputs. For a README declared in package metadata, use `'["README.md"]'`. A matching change runs full validation.
 
 ```yaml
 needs: change-scope
 if: ${{ !cancelled() && needs.change-scope.outputs.markdown-only != 'true' }}
 ```
 
-Keep the original workflow triggers and job names so GitHub still reports required checks. Skipped jobs satisfy required checks. The reusable workflow compares the tested merge commit to its first parent. A rename out of a non-Markdown path still runs validation. Empty diffs, non-PR events, and classification failures also leave validation enabled. Keep review and other merge-policy jobs independent of this output. Keep Markdown, text hygiene, and secret scanning checks active in both lanes. The default `cs-init` lint job combines these checks with other linters, so leave that job running on Markdown-only pull requests.
+Keep workflow triggers and job names so GitHub reports the same required checks. Skipped jobs satisfy required checks. Keep review and merge-policy jobs independent of the scope result.
+
+Classification compares the tested merge commit with its first parent. Renames out of non-Markdown paths, empty diffs, non-PR events and classification failures all run full validation.
+
+Run Markdown lint, text hygiene and secret scanning in both lanes. The default `cs-init` lint job includes these checks alongside other linters. Keep that job active on Markdown-only pull requests.
 
 ## What runs automatically
 
