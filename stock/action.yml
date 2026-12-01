@@ -13,6 +13,9 @@ inputs:
   consumer-config:
     description: Existing MegaLinter policy to preserve the consumer's blocking checks in the per-linter runtime
     default: ""
+  pyright-project:
+    description: Optional repository-relative uv project for per-linter Pyright. Set venv to .venv in the Pyright config.
+    default: ""
   semgrep-config:
     description: Optional repository-relative Semgrep rule file for a separate local-rule scan
     default: ""
@@ -94,6 +97,7 @@ runs:
         STOCK_RUNTIME: ${{ inputs.runtime }}
         STOCK_BASE_SHA: ${{ inputs.base-sha }}
         STOCK_CONSUMER_CONFIG: ${{ inputs.consumer-config }}
+        STOCK_PYRIGHT_PROJECT: ${{ inputs.pyright-project }}
         STOCK_SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
         STOCK_SEMGREP_PR_SCOPE: ${{ inputs.semgrep-pr-scope }}
         STOCK_SEMGREP_TARGETS: ${{ inputs.semgrep-targets }}
