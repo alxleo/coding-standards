@@ -73,6 +73,7 @@ Touch these files — the integrity hook validates completeness:
 - **Semgrep rule IDs: `coding-standards.` prefix** — ensures predictable `--exclude-rule` for consumers.
 - **No workspace root pollution** — consumers keep linter configs in the directory named by `LINTER_RULES_PATH`. `.editorconfig` is the deliberate root exception because the EditorConfig specification requires directory-tree discovery.
 - **No runtime network calls** — the image is offline-first. Schemas and Semgrep rules are baked at build time. Tools that need network (zizmor pin verification) run with `--offline` in CI; online checks go in scheduled workflows. Token passthrough (env-file, git credential store) exists for opt-in online use.
+- **Git settings travel in the environment** — the entrypoint exports `GIT_CONFIG_COUNT` with `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` pairs and never writes a git config file, so running or testing it cannot change a developer's `~/.gitconfig`. `test/conftest.py` also points `GIT_CONFIG_GLOBAL` at a temp file for every test. The baked `PRE_COMMANDS` still use `git config --global`; they run only inside the image.
 - **Consumer files are read-only** — never `sed -i` or modify mounted workspace files. Use temp copies.
 
 ## Repository layout
