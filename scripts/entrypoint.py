@@ -10,11 +10,14 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import os
-import re
+import shlex
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import typer
 import yaml
@@ -23,6 +26,9 @@ SCRIPTS = Path("/opt/coding-standards/scripts")
 BAKED_CONFIG = Path("/opt/coding-standards/.mega-linter-default.yml")
 EXTENDS_URL = "https://raw.githubusercontent.com/alxleo/coding-standards/main/.mega-linter-default.yml"
 REQUIRED_LOCAL_CONFIGS_KEY = "CODING_STANDARDS_REQUIRED_LOCAL_CONFIGS"
+SEMGREP_ARGUMENTS = "REPOSITORY_SEMGREP_ARGUMENTS"
+RETIRED_LINTERS = ("REPOSITORY_TRIVY", "REPOSITORY_TRIVY_CUSTOM", "REPOSITORY_TRIVY_SBOM")
+LINTER_SELECTION_KEYS = ("DISABLE_LINTERS", "ENABLE_LINTERS", "ENABLE_DISABLE_LINTERS_PRIORITY")
 
 app = typer.Typer(
     name="coding-standards",
@@ -133,17 +139,87 @@ def _apply_consumer_rules_directory(merged: dict[str, object], overrides: dict[s
     _validate_required_local_configs(merged, required, workspace, rules_directory)
 
 
+def _configure_git(*args: str) -> None:
+    try:
+        subprocess.run(
+            ["git", "config", "--global", *args],
+            check=False,
+            capture_output=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        typer.echo("Warning: git config timed out", err=True)
+
+
+def _with_shared_semgrep_arguments(shared: list[str], local: str | list[str] | None) -> list[str]:
+    arguments = shlex.split(local) if isinstance(local, str) else (local or [])
+    if "--no-rewrite-rule-ids" in arguments:
+        # The bundled rule packs live directly under /rules.
+        shared = [arg.replace("--exclude-rule=rules.", "--exclude-rule=", 1) for arg in shared]
+    return [arg for arg in shared if arg not in arguments] + arguments
+
+
+def _inherit_semgrep_arguments(shared: list[str], overrides: dict[str, Any]) -> None:
+    if not shared:
+        return
+
+    # MegaLinter reads environment settings ahead of the resolved YAML.
+    if SEMGREP_ARGUMENTS in os.environ:
+        overrides.pop(SEMGREP_ARGUMENTS, None)
+        os.environ[SEMGREP_ARGUMENTS] = shlex.join(
+            _with_shared_semgrep_arguments(shared, os.environ[SEMGREP_ARGUMENTS])
+        )
+    elif SEMGREP_ARGUMENTS in overrides:
+        overrides[SEMGREP_ARGUMENTS] = _with_shared_semgrep_arguments(shared, overrides[SEMGREP_ARGUMENTS])
+
+
+def _linter_selection(workspace: Path) -> dict[str, Any]:
+    config_name = os.environ.get("MEGALINTER_CONFIG", ".mega-linter.yml")
+    config_path = workspace / config_name
+    values = (yaml.safe_load(config_path.read_text()) or {}) if config_path.is_file() else {}
+    if "EXTENDS" not in values and "EXTENDS" not in os.environ and not config_name.startswith("https://"):
+        return {key: os.environ.get(key, values.get(key)) for key in LINTER_SELECTION_KEYS}
+
+    # Delegate consumer-specific inheritance to the pinned MegaLinter loader.
+    from megalinter import config as megalinter_config  # noqa: PLC0415
+
+    policy = "coding-standards-scanner-policy"
+    try:
+        megalinter_config.init_config(policy, str(workspace))
+        return {key: megalinter_config.get(policy, key) for key in LINTER_SELECTION_KEYS}
+    finally:
+        megalinter_config.delete(policy)
+
+
+def _linter_list(configured: str | list[str] | None) -> list[str]:
+    if isinstance(configured, str):
+        if configured.startswith("["):
+            return json.loads(configured)
+        return configured.split(",") if configured else []
+    return configured or []
+
+
+def _apply_scanner_policy(workspace: Path) -> None:
+    selection = _linter_selection(workspace)
+    disabled = _linter_list(selection["DISABLE_LINTERS"])
+    # Preserve existing ENABLE winners before applying the mandatory exclusions.
+    if selection["ENABLE_DISABLE_LINTERS_PRIORITY"] != "DISABLE":
+        enabled = set(_linter_list(selection["ENABLE_LINTERS"]))
+        disabled = [linter for linter in disabled if linter not in enabled]
+    rejected = [*RETIRED_LINTERS]
+    if os.environ.get("GITHUB_EVENT_NAME", "").startswith("pull_request"):
+        rejected.append("REPOSITORY_SEMGREP")
+    os.environ["DISABLE_LINTERS"] = ",".join(dict.fromkeys([*disabled, *rejected]))
+    os.environ["ENABLE_DISABLE_LINTERS_PRIORITY"] = "DISABLE"
+
+
 def _setup() -> None:
     """Pre-flight: git safe.directory, config resolution, semgrep discovery."""
     workspace = _workspace()
 
     # Git safe.directory
     if workspace.is_dir():
-        subprocess.run(
-            ["git", "config", "--global", "--add", "safe.directory", str(workspace)],
-            check=False,
-            capture_output=True,
-        )
+        _configure_git("--add", "safe.directory", str(workspace))
 
     # Git credential helper for GitHub API + git protocol.
     # Tools like zizmor use git-upload-pack (git protocol) to verify action
@@ -157,30 +233,26 @@ def _setup() -> None:
         fd = os.open(cred_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(f"https://x-access-token:{gh_token}@github.com\n")
-        subprocess.run(
-            ["git", "config", "--global", "credential.helper", f"store --file={cred_path}"],
-            check=False,
-            capture_output=True,
-        )
+        _configure_git("credential.helper", f"store --file={cred_path}")
 
     # Config resolution (zero-config by default).
-    # MegaLinter resolves EXTENDS relative to workspace — absolute paths break.
-    # Strip EXTENDS, use baked config as MEGALINTER_CONFIG, inject consumer
-    # overrides as environment variables.
+    # Use the baked shared config and leave consumer-specific EXTENDS intact.
     consumer_config = workspace / ".mega-linter.yml"
     if not consumer_config.exists():
         os.environ["MEGALINTER_CONFIG"] = str(BAKED_CONFIG)
+        if SEMGREP_ARGUMENTS in os.environ:
+            baked = yaml.safe_load(BAKED_CONFIG.read_text())
+            _inherit_semgrep_arguments(baked.get(SEMGREP_ARGUMENTS, []), {})
     elif EXTENDS_URL in consumer_config.read_text():
-        content = consumer_config.read_text()
-        content = re.sub(
-            r"EXTENDS:\s*\n\s*-\s*" + re.escape(EXTENDS_URL) + r"\s*\n?",
-            "",
-            content,
-        )
-        # Write a merged config: baked defaults + consumer overrides (without EXTENDS).
-        # Can't use env vars for _ARGUMENTS (MegaLinter doesn't parse JSON arrays).
+        overrides = yaml.safe_load(consumer_config.read_text()) or {}
+        extends = overrides.pop("EXTENDS", [])
+        if isinstance(extends, str):
+            extends = extends.split(",")
+        consumer_policies = [source for source in extends if source != EXTENDS_URL]
+        if consumer_policies:
+            overrides["EXTENDS"] = consumer_policies
         baked = yaml.safe_load(BAKED_CONFIG.read_text())
-        overrides = yaml.safe_load(content) if content.strip() else {}
+        _inherit_semgrep_arguments(baked.get(SEMGREP_ARGUMENTS, []), overrides)
         if overrides:
             consumer_rules_path = overrides.pop("LINTER_RULES_PATH", None)
             baked.update(overrides)
@@ -201,6 +273,9 @@ def _setup() -> None:
 
 def _run_megalinter() -> None:
     """Run MegaLinter and exit with its return code."""
+    _apply_scanner_policy(_workspace())
+    # The full lint run owns its process lifetime.
+    # nosemgrep: coding-standards.python-helper-interpreter, coding-standards.python-subprocess-timeout
     result = subprocess.run(["python3", "-m", "megalinter.run"], check=False)
     raise SystemExit(result.returncode)
 
@@ -214,7 +289,7 @@ def main(ctx: typer.Context) -> None:
 
 
 @app.command()
-def lint(linter: str = typer.Argument(None, help="Linter name (e.g. ruff, PYTHON_RUFF)")) -> None:
+def lint(linter: str | None = typer.Argument(None, help="Linter name (e.g. ruff, PYTHON_RUFF)")) -> None:
     """Run full lint suite, or a single linter."""
     if linter:
         os.environ["ENABLE_LINTERS"] = linter.upper()
@@ -236,8 +311,9 @@ def standards() -> None:
         manifest = Path(f.name)
     try:
         subprocess.run(
-            ["python3", str(SCRIPTS / "generate_repo_manifest.py"), str(workspace), str(manifest)],
+            [sys.executable, str(SCRIPTS / "generate_repo_manifest.py"), str(workspace), str(manifest)],
             check=True,
+            timeout=120,
         )
         subprocess.run(
             [
@@ -250,6 +326,7 @@ def standards() -> None:
                 "/opt/coding-standards/policies/repo-standards/",
             ],
             check=True,
+            timeout=60,
         )
     finally:
         manifest.unlink(missing_ok=True)
@@ -260,8 +337,9 @@ def recommend() -> None:
     """Show recommended checks for this repo (JSON output)."""
     workspace = _workspace()
     subprocess.run(
-        ["python3", str(SCRIPTS / "recommend.py"), str(workspace)],
+        [sys.executable, str(SCRIPTS / "recommend.py"), str(workspace)],
         check=True,
+        timeout=60,
     )
 
 
@@ -271,8 +349,9 @@ def recommend() -> None:
 def catalog(ctx: typer.Context) -> None:
     """Show full catalog of checks. Use --rules for per-tool rule details."""
     subprocess.run(
-        ["python3", str(SCRIPTS / "show_catalog.py"), *ctx.args],
+        [sys.executable, str(SCRIPTS / "show_catalog.py"), *ctx.args],
         check=True,
+        timeout=60,
     )
 
 
@@ -280,7 +359,7 @@ def catalog(ctx: typer.Context) -> None:
 def warnings() -> None:
     """Show warnings from last run (grouped by linter)."""
     os.chdir(_workspace())
-    subprocess.run(["python3", str(SCRIPTS / "show_warnings.py")], check=True)
+    subprocess.run([sys.executable, str(SCRIPTS / "show_warnings.py")], check=True, timeout=60)
 
 
 @app.command(name="show-config", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
@@ -289,7 +368,7 @@ def show_config(ctx: typer.Context) -> None:
     os.chdir(_workspace())
     subprocess.run(
         [
-            "python3",
+            sys.executable,
             str(SCRIPTS / "show_config.py"),
             ".",
             "--mega-linter-yml",
@@ -297,6 +376,7 @@ def show_config(ctx: typer.Context) -> None:
             *ctx.args,
         ],
         check=True,
+        timeout=60,
     )
 
 
@@ -304,8 +384,8 @@ def show_config(ctx: typer.Context) -> None:
 def blast_radius(ctx: typer.Context) -> None:
     """Change impact analysis (blast radius, coupling, criticality)."""
     os.chdir(_workspace())
-    cmd = ["python3", str(SCRIPTS / "blast_radius.py"), *ctx.args]
-    subprocess.run(cmd, check=True)
+    cmd = [sys.executable, str(SCRIPTS / "blast_radius.py"), *ctx.args]
+    subprocess.run(cmd, check=True, timeout=120)
 
 
 if __name__ == "__main__":
