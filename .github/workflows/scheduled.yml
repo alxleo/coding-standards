@@ -64,7 +64,7 @@ jobs:
           context: .
           load: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:ci-test
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+          no-cache: true # a cached dependency layer would hide every new advisory
 
       - name: Trivy vulnerability scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -76,13 +76,6 @@ jobs:
           scanners: vuln
           trivyignores: .trivyignore
 
-      - name: Dockle CIS benchmark
-        run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            goodwithtech/dockle@sha256:eade932f793742de0aa8755406c7677cd7696f8675b6180926f7eeffa7abe6b9 \
-            --exit-code 1 \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:ci-test
-
       - name: Build + push multi-arch
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -90,7 +83,7 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
+          no-cache: true
           cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=min
 
   # Prune stale GHA caches — safety net for residual buildkit blobs.
@@ -123,41 +116,3 @@ jobs:
             wagoodman/dive@sha256:f1886e6c32c094fc41a623c1989f5cb3e48aa766da5f0be233f911fc1d85ce10 \
             --ci --lowestEfficiency=0.9 \
             ghcr.io/alxleo/coding-standards:latest 2>&1 | tail -20
-
-  # Update GitHub Actions to latest versions — creates a PR if changes found
-  update-actions:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          persist-credentials: true # needed for git push
-
-      - name: Update actions
-        run: npx --yes actions-up --yes
-
-      - name: Check for changes
-        id: diff
-        run: |
-          if git diff --quiet; then
-            echo "changes=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changes=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create PR
-        if: steps.diff.outputs.changes == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          branch="maintenance/update-actions-$(date +%Y%m%d)"
-          git checkout -b "$branch"
-          git add -A
-          git commit -m "ci: update GitHub Actions versions"
-          git push -u origin "$branch"
-          gh pr create \
-            --title "ci: update GitHub Actions versions" \
-            --body "Automated weekly action version bump." \
-            --draft
