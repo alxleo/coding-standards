@@ -42,7 +42,6 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.delenv("DISABLE_LINTERS", raising=False)
     monkeypatch.delenv("ENABLE_DISABLE_LINTERS_PRIORITY", raising=False)
     monkeypatch.delenv("EXTENDS", raising=False)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     monkeypatch.setattr("scripts.entrypoint.tempfile.tempdir", tmp_path)
 
     with patch("scripts.entrypoint.BAKED_CONFIG", baked), patch("scripts.entrypoint._workspace", return_value=tmp_path):
@@ -177,16 +176,84 @@ def test_legacy_scanner_policy_keeps_inherited_exclusions(workspace, monkeypatch
     assert {"YAML_YAMLLINT", "REPOSITORY_SEMGREP"} <= set(os.environ["DISABLE_LINTERS"].split(","))
 
 
-def test_setup_continues_after_git_config_timeout(
-    workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+def test_setup_uses_baked_config_without_consumer_config(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MEGALINTER_CONFIG", "")
-    with patch("scripts.entrypoint.subprocess.run", side_effect=subprocess.TimeoutExpired("git config", 10)):
-        _run_setup()
+
+    _run_setup()
 
     assert os.environ["MEGALINTER_CONFIG"] == str(workspace / "baked.yml")
-    assert "git config timed out" in capsys.readouterr().err
+
+
+def _child_git_config(workspace: Path, *args: str) -> list[str]:
+    """Read git settings the way a linter would: from a fresh child process outside any repository."""
+    result = subprocess.run(
+        ["git", "config", "--show-scope", "--get-all", *args],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    return result.stdout.splitlines()
+
+
+def _global_git_config_was_written() -> bool:
+    # The suite points GIT_CONFIG_GLOBAL at a file that only `git config --global` can create.
+    return Path(os.environ["GIT_CONFIG_GLOBAL"]).exists()
+
+
+def test_setup_gives_child_git_the_workspace_without_writing_global_config(workspace: Path) -> None:
+    _run_setup()
+
+    assert _child_git_config(workspace, "safe.directory") == [f"command\t{workspace}"]
+    assert not _global_git_config_was_written()
+
+
+def test_setup_gives_child_git_the_token_credentials_without_writing_global_config(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    credentials = workspace / "git-credentials"
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr("scripts.entrypoint.GIT_CREDENTIALS", credentials)
+
+    _run_setup()
+
+    assert _child_git_config(workspace, "credential.helper") == [f"command\tstore --file={credentials}"]
+    answer = subprocess.run(
+        ["git", "credential", "fill"],
+        input="protocol=https\nhost=github.com\n\n",
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert {"username=x-access-token", "password=test-token"} <= set(answer.stdout.splitlines())
+    assert credentials.stat().st_mode & 0o777 == 0o600
+    assert not _global_git_config_was_written()
+
+
+def test_setup_appends_to_git_settings_already_in_the_environment(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "input")
+
+    _run_setup()
+
+    assert os.environ["GIT_CONFIG_COUNT"] == "2"
+    assert _child_git_config(workspace, "core.autocrlf") == ["command\tinput"]
+    assert _child_git_config(workspace, "safe.directory") == [f"command\t{workspace}"]
+
+
+def test_setup_treats_an_empty_git_settings_count_as_none(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "")
+
+    _run_setup()
+
+    assert os.environ["GIT_CONFIG_COUNT"] == "1"
+    assert _child_git_config(workspace, "safe.directory") == [f"command\t{workspace}"]
 
 
 @pytest.mark.parametrize(
