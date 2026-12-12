@@ -25,6 +25,8 @@ rules:
 
   - id: coding-standards.python-bare-except-pass
     pattern: |
+      try:
+          ...
       except:
           pass
     message: >
