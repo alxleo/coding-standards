@@ -24,6 +24,7 @@ import yaml
 
 SCRIPTS = Path("/opt/coding-standards/scripts")
 BAKED_CONFIG = Path("/opt/coding-standards/.mega-linter-default.yml")
+GIT_CREDENTIALS = Path("/tmp/.git-credentials")
 EXTENDS_URL = "https://raw.githubusercontent.com/alxleo/coding-standards/main/.mega-linter-default.yml"
 REQUIRED_LOCAL_CONFIGS_KEY = "CODING_STANDARDS_REQUIRED_LOCAL_CONFIGS"
 SEMGREP_ARGUMENTS = "REPOSITORY_SEMGREP_ARGUMENTS"
@@ -139,16 +140,19 @@ def _apply_consumer_rules_directory(merged: dict[str, object], overrides: dict[s
     _validate_required_local_configs(merged, required, workspace, rules_directory)
 
 
-def _configure_git(*args: str) -> None:
-    try:
-        subprocess.run(
-            ["git", "config", "--global", *args],
-            check=False,
-            capture_output=True,
-            timeout=10,
-        )
-    except subprocess.TimeoutExpired:
-        typer.echo("Warning: git config timed out", err=True)
+def _export_git_setting(key: str, value: str) -> None:
+    """Give every child process one git setting through the environment.
+
+    Git reads GIT_CONFIG_COUNT and its KEY_n/VALUE_n pairs as command-scope
+    configuration, which honours `safe.directory`.  Appending after any
+    existing pairs keeps wrappers such as betterleaks-git composable, and no
+    config file is written, so a developer's `~/.gitconfig` stays untouched.
+    """
+    existing = os.environ.get("GIT_CONFIG_COUNT", "").strip()  # unset or empty: start at zero
+    index = int(existing) if existing else 0
+    os.environ[f"GIT_CONFIG_KEY_{index}"] = key
+    os.environ[f"GIT_CONFIG_VALUE_{index}"] = value
+    os.environ["GIT_CONFIG_COUNT"] = str(index + 1)
 
 
 def _with_shared_semgrep_arguments(shared: list[str], local: str | list[str] | None) -> list[str]:
@@ -217,9 +221,10 @@ def _setup() -> None:
     """Pre-flight: git safe.directory, config resolution, semgrep discovery."""
     workspace = _workspace()
 
-    # Git safe.directory
+    # Git settings travel in the environment, never in a config file: the
+    # entrypoint can then run on any machine without editing its global config.
     if workspace.is_dir():
-        _configure_git("--add", "safe.directory", str(workspace))
+        _export_git_setting("safe.directory", str(workspace))
 
     # Git credential helper for GitHub API + git protocol.
     # Tools like zizmor use git-upload-pack (git protocol) to verify action
@@ -229,11 +234,10 @@ def _setup() -> None:
     if gh_token:
         # Store credentials via git credential store so git-upload-pack
         # (used by zizmor for action pin verification) authenticates.
-        cred_path = Path("/tmp/.git-credentials")
-        fd = os.open(cred_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(GIT_CREDENTIALS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(f"https://x-access-token:{gh_token}@github.com\n")
-        _configure_git("credential.helper", f"store --file={cred_path}")
+        _export_git_setting("credential.helper", f"store --file={GIT_CREDENTIALS}")
 
     # Config resolution (zero-config by default).
     # Use the baked shared config and leave consumer-specific EXTENDS intact.
