@@ -2,6 +2,8 @@
 
 Docker image: `python:3.13-alpine` + MegaLinter engine + linters. Multi-arch (amd64 + arm64). Zero-config for consumers.
 
+Follow the [Markdown writing convention](README.md#docs).
+
 ## How it works
 
 Image bakes: MegaLinter engine, linter binaries, configs, semgrep rules, conftest policies, help docs, templates.
@@ -12,12 +14,14 @@ Entrypoint handles: zero-config fallback, EXTENDS URL rewrite to local path, con
 
 ## Dev commands
 
-```bash
-just check       # pre-commit hooks — THE gate (CI calls this)
-just build       # docker build locally
-just lint        # full MegaLinter via Docker (mounts branch configs)
-just verify      # check + lint + rego tests
-```
+| Command | Runs |
+| --- | --- |
+| `just check` | The same pre-commit checks as CI |
+| `just build` | Checks that the Docker image builds and removes the builder and cache |
+| `just lint` | Builds an image and runs MegaLinter with branch configs mounted |
+| `just verify` | Runs `just check`, then reuses one local build for lint and Rego tests |
+
+Docker-backed recipes remove their temporary image and builder when they exit.
 
 ## Structural invariants (enforced by pre-commit)
 
@@ -47,7 +51,7 @@ Touch these files — the integrity hook validates completeness:
 5. **.mega-linter-default.yml** — add `_CONFIG_FILE: <bare-filename>` (resolved via `LINTER_RULES_PATH`)
 6. **.ci.json** — add `"<tool> --version"` smoke test
 7. **docs/help/** — ensure the linter's category has a help topic
-8. `just build && just lint` to verify
+8. `just lint` to build and verify
 
 ## Adding a semgrep rule
 
@@ -68,7 +72,7 @@ Touch these files — the integrity hook validates completeness:
 - **Binary checksums: both architectures** — every `curl` download needs `_SHA256_amd64` and `_SHA256_arm64`. PMD is exempt (Java, arch-agnostic). Enforced by integrity hook.
 - **Semgrep rule IDs: `coding-standards.` prefix** — ensures predictable `--exclude-rule` for consumers.
 - **No workspace root pollution** — consumers keep linter configs in the directory named by `LINTER_RULES_PATH`. `.editorconfig` is the deliberate root exception because the EditorConfig specification requires directory-tree discovery.
-- **No runtime network calls** — the image is offline-first. Schemas, semgrep rules, trivy DB baked at build time. Tools that need network (zizmor pin verification) run with `--offline` in CI; online checks go in scheduled workflows. Token passthrough (env-file, git credential store) exists for opt-in online use.
+- **No runtime network calls** — the image is offline-first. Schemas and Semgrep rules are baked at build time. Tools that need network (zizmor pin verification) run with `--offline` in CI; online checks go in scheduled workflows. Token passthrough (env-file, git credential store) exists for opt-in online use.
 - **Consumer files are read-only** — never `sed -i` or modify mounted workspace files. Use temp copies.
 
 ## Repository layout
