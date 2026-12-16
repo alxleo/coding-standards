@@ -7,7 +7,7 @@
 # combined binary layer, node_modules pruning, semgrep rules cached as JSON.
 
 # renovate: datasource=docker depName=python
-FROM python:3.14-alpine3.24@sha256:601e99e090cb08c2784a42395487709500bc39930307fe72f3f11a8f3c430762
+FROM python:3.14-alpine3.24@sha256:648478d95d4e8bc6962522ad90027fbef3ffce2cfe17f964138dfab8f2c5b6c7
 
 LABEL org.opencontainers.image.source="https://github.com/alxleo/coding-standards"
 LABEL org.opencontainers.image.description="Centralized linting image — MegaLinter + custom tools (multi-arch)"
