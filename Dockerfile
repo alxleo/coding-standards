@@ -93,7 +93,7 @@ RUN --mount=type=cache,target=/root/.npm \
   eslint-plugin-unicorn@72.0.0 \
   eslint-plugin-security@4.0.1 \
   eslint-plugin-sonarjs@4.2.0 \
-  eslint-plugin-testing-library@7.16.2 \
+  eslint-plugin-testing-library@7.16.3 \
   oxlint@1.76.0 \
   type-coverage@2.30.1 \
   publint@0.3.22 \
