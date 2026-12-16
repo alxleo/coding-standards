@@ -97,7 +97,7 @@ RUN --mount=type=cache,target=/root/.npm \
   oxlint@1.76.0 \
   type-coverage@2.30.1 \
   publint@0.3.22 \
-  @arethetypeswrong/cli@0.18.5 \
+  @arethetypeswrong/cli@0.18.6 \
   eslint-plugin-i18next@6.1.5 \
   @stoplight/spectral-cli@6.16.2 && \
   find /usr/local/lib/node_modules -type d \( -name "test" -o -name "tests" -o -name "docs" \) -exec rm -rf {} + 2>/dev/null; \
