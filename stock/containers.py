@@ -45,6 +45,7 @@ class ConsumerPolicy(NamedTuple):
     blocking: set[str]
     configs: dict[str, Path | None]
     semgrep: list[str]
+    offline_links: bool
 
 
 def command(*args, cwd=None, check=True):
@@ -265,7 +266,15 @@ def consumer_policy(source, filename):
             next(arguments)
         elif not argument.startswith("--baseline-commit="):
             semgrep.append(argument)
-    return ConsumerPolicy(enabled - advisory, consumer_configs(source, policy, enabled), ["--metrics=off", *semgrep])
+    lychee = policy.get("SPELL_LYCHEE_ARGUMENTS", [])
+    if isinstance(lychee, str):
+        lychee = shlex.split(lychee)
+    return ConsumerPolicy(
+        enabled - advisory,
+        consumer_configs(source, policy, enabled),
+        ["--metrics=off", *semgrep],
+        "--offline" in lychee,
+    )
 
 
 def consumer_environment(consumer, key):
@@ -542,6 +551,28 @@ def run_tool(key, args, source, options, command_line):
         )
 
 
+def configure_scan(key, args, digest, source, report_dir, base, env, options):
+    policy = LOCK.parent.parent.resolve()
+    if key == "PYTHON_RUFF":
+        env["RUFF_CACHE_DIR"] = "/tmp/ruff-cache"  # noqa: S108 - private to the lint container
+    env.update(consumer_environment(args.consumer, key))
+    if key == "SPELL_LYCHEE" and args.consumer and args.consumer.offline_links:
+        env["SPELL_LYCHEE_ARGUMENTS"] = "--offline"
+        options += ["--network", "none"]
+    if key.endswith("_V8R") and args.consumer and (config := args.consumer.configs.get(key)):
+        options += legacy_v8r_mounts(source, config, args.cache, policy)
+    coverage = None
+    if key == "REPOSITORY_SEMGREP":
+        data_mount, semgrep_env = semgrep_setup(args, digest, source, policy)
+        options += data_mount
+        env.update(semgrep_env)
+        if not base and args.consumer and "--strict" in args.consumer.semgrep:
+            coverage = report_dir / "coverage.json"
+            coverage.unlink(missing_ok=True)
+            env["REPOSITORY_SEMGREP_ARGUMENTS"] += " --json-output=/stock-reports/coverage.json"
+    return coverage
+
+
 def scan_one(key, digest, args, source, image_task):
     reports, base, advisory = args.reports, "" if key in args.full_linters else args.base, args.advisory
     if args.consumer:
@@ -575,15 +606,7 @@ def scan_one(key, digest, args, source, image_task):
         "GIT_CONFIG_KEY_1": "core.autocrlf",
         "GIT_CONFIG_VALUE_1": "false",
     }
-    if key == "PYTHON_RUFF":
-        env["RUFF_CACHE_DIR"] = "/tmp/ruff-cache"  # noqa: S108 - private to the lint container
-    env.update(consumer_environment(args.consumer, key))
-    if key.endswith("_V8R") and args.consumer and (config := args.consumer.configs.get(key)):
-        options += legacy_v8r_mounts(source, config, args.cache, policy)
-    if key == "REPOSITORY_SEMGREP":
-        data_mount, semgrep_env = semgrep_setup(args, digest, source, policy)
-        options += data_mount
-        env.update(semgrep_env)
+    coverage = configure_scan(key, args, digest, source, report_dir, base, env, options)
     command_line = [image_ref]
     if key == "REPOSITORY_BETTERLEAKS" and base:
         # The pinned adapter adds a caret to the base and scans one extra commit.
@@ -603,6 +626,12 @@ def scan_one(key, digest, args, source, image_task):
     (report_dir / "console.log").write_text(proc.stdout)
     elapsed = round(time.monotonic() - start, 2)
     status = proc.returncode
+    if coverage and not status:
+        report = json.loads(coverage.read_text()) if coverage.is_file() else {}
+        scanned_paths = report.get("paths", {}).get("scanned")
+        if report.get("errors") != [] or not isinstance(scanned_paths, list) or not scanned_paths:
+            LOGGER.error("Strict Semgrep scan has missing, empty or incomplete coverage")
+            status = 1
     if key == "ACTION_ZIZMOR" and status == ZIZMOR_NO_INPUTS and "error: no inputs collected" in proc.stdout:
         status = 0
     if proc.returncode or key == "ACTION_ZIZMOR":

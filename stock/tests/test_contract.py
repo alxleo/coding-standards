@@ -22,10 +22,12 @@ FIXTURE = TESTS / "fixture"
 EXPECTED = json.loads((TESTS / "expected.json").read_text())
 sys.path.insert(0, str(ROOT / "stock"))
 from containers import (  # noqa: E402
+    configure_scan,
     consumer_policy,
     full_scan_linters,
     is_pull_request_event,
     pr_linters,
+    scan_one,
     select_linter_keys,
     semgrep_scope,
     summary,
@@ -449,3 +451,51 @@ def test_stock_renovate(tmp_path):
         }
     )
     assert list(map(list, dependencies)) == EXPECTED["dependencies"], json.dumps(dependencies, indent=2)
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (None, 1),
+        ({"errors": [], "paths": {"scanned": []}}, 1),
+        ({"errors": [{"type": "PartialParsing"}], "paths": {"scanned": ["ok.py"]}}, 1),
+        ({"errors": [], "paths": {"scanned": ["ok.py"]}}, 0),
+    ],
+)
+def test_strict_shared_scan_requires_fresh_complete_report(tmp_path, monkeypatch, report, expected):
+    policy = Path(".mega-linter.yml")
+    (tmp_path / policy).write_text("ENABLE_LINTERS: [REPOSITORY_SEMGREP]\nREPOSITORY_SEMGREP_ARGUMENTS: --strict\n")
+    args = SimpleNamespace(
+        reports=tmp_path,
+        base="",
+        advisory=False,
+        full_linters=set(),
+        cache=tmp_path,
+        consumer=consumer_policy(tmp_path, policy),
+        started=0,
+    )
+    coverage = tmp_path / "repository_semgrep/coverage.json"
+    coverage.parent.mkdir()
+    coverage.write_text('{"errors":[],"paths":{"scanned":["previous.py"]}}')
+
+    def run_tool(key, args, source, options, command_line):
+        if report is not None:
+            coverage.write_text(json.dumps(report))
+        return subprocess.CompletedProcess(command_line, 0, stdout="")
+
+    monkeypatch.setattr("containers.run_tool", run_tool)
+    monkeypatch.setattr("containers.packs", lambda *_: [])
+    image = SimpleNamespace(result=lambda: ("image", {"Id": "id", "Size": 1}, 0, 0))
+    result = scan_one("REPOSITORY_SEMGREP", "digest", args, tmp_path, image)
+    assert result["exit"] == expected
+
+
+@pytest.mark.parametrize("arguments", ["[--offline]", "--offline --no-progress"])
+def test_offline_links_isolate_lychee(tmp_path, arguments):
+    policy = Path(".mega-linter.yml")
+    (tmp_path / policy).write_text(f"ENABLE_LINTERS: [SPELL_LYCHEE]\nSPELL_LYCHEE_ARGUMENTS: {arguments}\n")
+    args = SimpleNamespace(consumer=consumer_policy(tmp_path, policy))
+    env, options = {}, []
+    configure_scan("SPELL_LYCHEE", args, "digest", tmp_path, tmp_path, "", env, options)
+    assert env["SPELL_LYCHEE_ARGUMENTS"] == "--offline"
+    assert options == ["--network", "none"]
