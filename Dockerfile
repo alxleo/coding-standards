@@ -88,7 +88,7 @@ RUN --mount=type=cache,target=/root/.npm \
   dependency-cruiser@18.1.0 \
   license-checker@25.0.1 \
   @eslint-react/eslint-plugin@5.18.1 \
-  eslint-plugin-jsx-a11y-x@0.2.0 \
+  eslint-plugin-jsx-a11y-x@0.2.1 \
   eslint-plugin-import-x@4.17.1 \
   eslint-plugin-unicorn@72.0.0 \
   eslint-plugin-security@4.0.1 \
