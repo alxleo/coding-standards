@@ -10,30 +10,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update Python packages installed in the image",
-      "managerFilePatterns": ["/^Dockerfile$/"],
-      "matchStrings": ["(?<depName>[a-zA-Z0-9_.-]+)==(?<currentValue>[0-9.]+)"],
-      "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
-      "description": "Update npm packages installed in the image",
-      "managerFilePatterns": ["/^Dockerfile$/"],
-      "matchStrings": [
-        "(?<depName>(?:@[a-zA-Z0-9_.-]+/)?[a-zA-Z0-9_.-]+)@(?<currentValue>[0-9.]+)"
-      ],
-      "datasourceTemplate": "npm"
-    },
-    {
-      "customType": "regex",
-      "description": "Update the MegaLinter engine",
-      "managerFilePatterns": ["/^Dockerfile$/"],
-      "matchStrings": ["megalinter\\.git@v(?<currentValue>[0-9.]+)"],
-      "depNameTemplate": "oxsecurity/megalinter",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
       "description": "Update stock pins embedded in a workflow expression and schema URL",
       "managerFilePatterns": [
         "/^\\.github\\/workflows\\/stock-lint\\.yml$/",

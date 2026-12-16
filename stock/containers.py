@@ -837,45 +837,6 @@ def scan(args):
     return int(any(item["exit"] for item in results))
 
 
-def benchmark_current(args):
-    ref = args.benchmark_image
-    if not re.fullmatch(r"ghcr\.io/[a-z0-9_.-]+/[a-z0-9_.-]+@sha256:[0-9a-f]{64}", ref):
-        message = "The comparison image must be a digest-pinned GHCR reference"
-        raise ValueError(message)
-    registry_bytes, pull_seconds = pull(ref)
-    image = require_image(ref)
-    start = time.monotonic()
-    workspace = "/github/workspace"
-    options = mount(args.source.resolve(), workspace, writable=True)
-    options += ["-e", f"DEFAULT_WORKSPACE={workspace}", "-e", f"GITHUB_WORKSPACE={workspace}"]
-    for name in (
-        "DEFAULT_BRANCH",
-        "VALIDATE_ALL_CODEBASE",
-        "APPLY_FIXES",
-        "SEMGREP_ENABLE_VERSION_CHECK",
-        "REPOSITORY_SEMGREP_ARGUMENTS",
-        "REPOSITORY_SEMGREP_TIMEOUT_SECONDS",
-    ):
-        if name in os.environ:
-            options += ["-e", name]
-    result = docker("run", "--pull=never", "--rm", "--workdir", workspace, *options, ref, check=False)
-    LOGGER.info("%s", result.stdout.rstrip())
-    LOGGER.info(
-        "STOCK_CONTAINERS %s",
-        json.dumps(
-            {
-                "seconds": round(time.monotonic() - start, 2),
-                "registry_layer_bytes": registry_bytes,
-                "pull_seconds": pull_seconds,
-                "image_logical_bytes": image["Size"],
-                "cache_disk_bytes": 0,
-                "actions_cache_bytes": 0,
-            }
-        ),
-    )
-    return result.returncode
-
-
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -897,13 +858,10 @@ def main():
     parser.add_argument("--persistent", action="store_true")
     parser.add_argument("--advisory", action="store_true")
     parser.add_argument("--linter", action="append", help="Run only this key, for smoke checks")
-    parser.add_argument("--benchmark-image", help="Measure a GHCR image with the legacy scanner entry point")
     args = parser.parse_args()
     args.consumer = None
     if args.consumer_config:
         args.consumer = consumer_policy(args.source.resolve(), args.consumer_config)
-    if args.benchmark_image:
-        sys.exit(benchmark_current(args))
     if args.reports is None or args.cache is None:
         parser.error("--reports and --cache are required for a per-linter scan")
     args.semgrep_targets = [path.strip() for path in args.semgrep_targets.splitlines() if path.strip()]

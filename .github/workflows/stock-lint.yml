@@ -47,6 +47,10 @@ on:
       - .github/workflows/stock-lint.yml
       - renovate.json
       - build-assets.yml
+      - .mega-linter-default.yml
+      - lint-configs/**
+      - semgrep-rules/**
+      - policies/compose/**
       - stock/**
 
 permissions:

@@ -1,92 +1,36 @@
 # coding-standards
 
-A drop-in MegaLinter image for amd64 and arm64. Run one Docker command to detect your stack and report findings offline.
+Run [stock MegaLinter](.github/workflows/stock-lint.yml) with shared lint rules, workflow audits and Compose policies. The reusable workflow checks out its own policy revision alongside the caller's source.
 
-## Option 1: Just Docker (local, no CI)
+## Add a workflow
 
-```bash
-docker run --rm -v .:/tmp/lint ghcr.io/alxleo/coding-standards:latest
-```
-
-Results in `megalinter-reports/`. Auto-fix:
-
-```bash
-docker run --rm -v .:/tmp/lint ghcr.io/alxleo/coding-standards:latest fix
-```
-
-## Option 2: Justfile integration (local + CI)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/alxleo/coding-standards/main/consumer.just > consumer.just
-echo 'import? "consumer.just"' >> justfile
-just cs-init        # creates CI workflow + .gitignore
-just cs-lint        # run locally
-just cs-recommend   # what checks to enable for this repo
-```
-
-No `.mega-linter.yml` needed — the image auto-detects your stack.
-
-## Skip build and lint on Markdown-only pull requests
-
-Call [Pull request scope](.github/workflows/pr-scope.yml) from a job in your existing workflow. Pin `alxleo/coding-standards/.github/workflows/pr-scope.yml` to a reviewed commit and give the calling job `contents: read`.
-
-Add the scope job to `needs` for checks independent of Markdown, such as workflow YAML lint. Set optional `runner` to reuse an existing Linux runner label.
-
-Set `full-validation-paths` to a single-line JSON array of build inputs ending in `.md`. For a README declared in package metadata, use `'["README.md"]'`. A matching change runs full validation.
+Save this example as `.github/workflows/lint.yml`. Pin the workflow to a reviewed release commit for reproducible runs.
 
 ```yaml
-needs: change-scope
-if: ${{ !cancelled() && needs.change-scope.outputs.markdown-only != 'true' }}
+name: Lint
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  lint:
+    uses: alxleo/coding-standards/.github/workflows/stock-lint.yml@v1
+    with:
+      runner: ubuntu-24.04
 ```
 
-Keep workflow triggers and job names so GitHub reports the same required checks. Skipped jobs satisfy required checks. Keep review and merge-policy jobs independent of the scope result.
+| Input | Behavior |
+| --- | --- |
+| `runtime` | The default `per-linter` runs digest-pinned upstream images. Use `image` for the upstream Cupcake image and automatic fixes. |
+| `consumer-config` | A repository-relative YAML file selects blocking linters and local settings in per-linter mode. The loader accepts an explicit `ENABLE_LINTERS` list or the [shared defaults](.mega-linter-default.yml). |
+| `semgrep-config` | Run additional local rules. Pull requests skip the full shared Semgrep scan. |
+| `pyright-project` | A uv project directory for Pyright. Set `venv` to `.venv` in the project's Pyright config. |
 
-Classification compares the tested merge commit with its first parent. Renames out of non-Markdown paths, empty diffs, non-PR events and classification failures all run full validation.
+Replace calls to the former Docker action with the workflow above. Migrate custom descriptor checks separately. The [image lock](stock/Dockerfile.images) lists the available per-linter tools.
 
-Run Markdown lint, text hygiene and secret scanning in both lanes. The default `cs-init` lint job includes these checks alongside other linters. Keep that job active on Markdown-only pull requests.
+## Development
 
-## What runs automatically
-
-| Your repo has | Image runs |
-|---|---|
-| `*.py` | ruff, pyright, vulture, deptry, semgrep |
-| `*.js`/`*.ts`/`*.tsx` | eslint, prettier, typescript, knip, oxlint |
-| `*.sh` | shellcheck, shfmt |
-| `*.md` | rumdl |
-| `Dockerfile` | hadolint, dclint |
-| `docker-compose.yml` | conftest (healthchecks, resource limits, security) |
-| `*.tf` | tflint |
-| `*.yml`/`*.yaml` | yamllint, prettier, v8r (schema validation) |
-| `ansible/` | ansible-lint |
-| `*.go` | golangci-lint |
-| `package.json` | npm-audit, license-checker, knip, publint |
-| `pyproject.toml` | deptry, import-linter |
-| `.github/workflows/` | actionlint, zizmor |
-| Repository-wide | Betterleaks (secrets), plus full Semgrep on scheduled and other non-PR runs |
-| Any repo | repo-standards (tells you what's missing) |
-
-## Add your own rules
-
-- **`.semgrep/`** adds custom rules to a full Semgrep run in the coding-standards image.
-- For a PR check with local Semgrep rules, use the stock per-linter workflow with `semgrep-config`. It checks eligible changed files and reports when it skips the scan.
-- **`policy/`** plus `conftest.toml` adds custom structural validation policies.
-
-## Customize
-
-```
-just cs-help              All commands + topics
-just cs-help semgrep      Add custom rules
-just cs-help conftest     Add custom policies
-just cs-help ruff         Override Python config
-just cs-help suppress     Suppress specific findings
-just cs-help migrate      Get from 200 errors to green fast
-just cs-help debug        Troubleshoot a failing linter
-```
+Run `just check` for the same pre-commit checks as CI. Run `just test-rego` with Conftest installed to verify the Compose policies. The [contract tests](stock/tests/test_contract.py) exercise real scanner images and Renovate dependency discovery in GitHub Actions.
 
 ## Docs
 
 Use one source line per Markdown paragraph and keep docs short. Use a table or diagram when it makes the answer easier to scan. Markdown lint allows full-width prose, and Prettier preserves the existing wrapping.
-
-- `just cs-help <topic>` — progressive disclosure guides
-- `just cs-catalog` — full check inventory (rendered at runtime)
-- [Config decisions](docs/config-decisions.md) — every decision with rationale
