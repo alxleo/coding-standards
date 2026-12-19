@@ -39,7 +39,4 @@ jobs:
           just-version: 1.57.0
 
       - name: just check
-        run: |
-          echo "::group::just check"
-          trap 'echo "::endgroup::"' EXIT
-          just check
+        run: just check
