@@ -17,8 +17,7 @@ def isolated_git_config(tmp_path: Path) -> Iterator[None]:
 
     Git reads the global file named by GIT_CONFIG_GLOBAL, so a test that runs
     `git config --global` edits a throwaway file, and the system file is
-    skipped.  Restoring the environment afterwards also removes the
-    GIT_CONFIG_COUNT settings that entrypoint code exports.
+    skipped.
     """
     with patch.dict(os.environ):
         for name in [name for name in os.environ if name.startswith("GIT_CONFIG_")]:

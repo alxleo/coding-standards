@@ -1,5 +1,4 @@
 # coding-standards lint artifacts
 megalinter-reports/
-repo-manifest.json
 .lycheecache
 .ruff_cache/

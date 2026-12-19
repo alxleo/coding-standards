@@ -1,5 +1,7 @@
 # Config Decisions Log
 
+Historical notes from the former custom image. See the [current workflow](../README.md) for supported inputs and checks.
+
 Decisions made 2026-03-29. Revisit if assumptions change.
 
 ## Architecture

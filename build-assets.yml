@@ -1,8 +1,4 @@
-# Build-time downloads — schemas and semgrep rules baked into the image.
-# Consumed by scripts/download_build_assets.py during Docker build.
-
 schemas:
-  dest: /opt/coding-standards/schemas
   items:
     github-workflow: https://json.schemastore.org/github-workflow.json
     github-action: https://json.schemastore.org/github-action.json
@@ -20,10 +16,3 @@ schemas:
     pyproject: https://json.schemastore.org/pyproject.json
     ruff: https://json.schemastore.org/ruff.json
     dependabot-v2: https://json.schemastore.org/dependabot-2.0.json
-
-semgrep-rules:
-  dest: /rules
-  normalize: json
-  items:
-    security-audit: https://semgrep.dev/c/p/security-audit
-    trailofbits: https://semgrep.dev/c/p/trailofbits

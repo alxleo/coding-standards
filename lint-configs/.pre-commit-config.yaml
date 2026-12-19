@@ -141,7 +141,7 @@ repos:
         name: Run tests
         entry: python -m pytest test/ -q --tb=short
         language: python
-        additional_dependencies: [pytest, pydantic, pyyaml, pytest-randomly, networkx, scipy, typer]
+        additional_dependencies: [pytest, pyyaml, pytest-randomly, networkx, scipy, typer]
         pass_filenames: false
         always_run: true
 
@@ -164,13 +164,6 @@ repos:
         pass_filenames: false
         types_or: [python, javascript, ts, yaml, bash]
 
-      - id: check-ci-json-coverage
-        name: CI smoke test coverage
-        entry: python3 scripts/hooks/check-ci-json-coverage
-        language: system
-        pass_filenames: false
-        files: '(Dockerfile|\.ci\.json)'
-
       - id: check-config-flags
         name: Pre-commit --config flag check
         entry: python scripts/hooks/check-config-flags
@@ -186,22 +179,6 @@ repos:
         additional_dependencies: [pyyaml]
         pass_filenames: false
         files: '(\.pre-commit-config\.yaml$|test/|scripts/)'
-
-      - id: check-megalinter-config-paths
-        name: MegaLinter _CONFIG_FILE must be relative
-        entry: python scripts/hooks/check-megalinter-config-paths
-        language: python
-        additional_dependencies: [pyyaml]
-        pass_filenames: false
-        files: '\.mega-linter-default\.yml$'
-
-      - id: check-image-integrity
-        name: Image integrity (Dockerfile ↔ config ↔ plugins ↔ docs)
-        entry: python scripts/hooks/check-image-integrity
-        language: python
-        additional_dependencies: [pyyaml]
-        pass_filenames: false
-        files: '(Dockerfile|\.mega-linter-default\.yml|plugins/|lint-configs/|docs/help/|\.github/workflows/ci\.yml)'
 
       - id: check-blast-radius
         name: Attention load warnings (advisory)

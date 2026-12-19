@@ -11,7 +11,6 @@ Answers "how hard is it to make a correct change?" with four signals:
 Usage:
   python3 scripts/blast_radius.py                      # full report (all signals)
   python3 scripts/blast_radius.py pr FILE [FILE ...]   # PR review mode
-  python3 scripts/blast_radius.py megalinter           # MegaLinter plugin (git diff)
   python3 scripts/blast_radius.py coupling             # temporal coupling only
   python3 scripts/blast_radius.py entropy              # naming entropy only
   python3 scripts/blast_radius.py rank                 # CIRank criticality only
@@ -700,30 +699,6 @@ def _root() -> Path:
     return Path.cwd()
 
 
-def _git_changed_files(root: Path) -> list[str]:
-    """Get changed files from git diff (PR mode)."""
-    result = subprocess.run(
-        ["git", "diff", "--name-only", "origin/main...HEAD"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=root,
-        timeout=10,
-    )
-    changed = result.stdout.strip().splitlines()
-    if not changed:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD~1"],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=root,
-            timeout=10,
-        )
-        changed = result.stdout.strip().splitlines()
-    return changed
-
-
 @app.callback()
 def default(
     ctx: typer.Context,
@@ -756,41 +731,6 @@ def pr(ctx: typer.Context) -> None:
         print()
     else:
         print_pr_review(review)
-
-
-@app.command()
-def megalinter() -> None:
-    """MegaLinter plugin mode: get changed files from git, output warnings."""
-    root = _root()
-    try:
-        changed = _git_changed_files(root)
-    except subprocess.TimeoutExpired:
-        print("Change impact check skipped because git diff timed out", file=sys.stderr)
-        return
-    if not changed:
-        print("No changed files detected", file=sys.stderr)
-        return
-
-    review = pr_review(root, changed)
-    findings = 0
-    for h in review.get("high_blast_radius", []):
-        print(
-            f"[WARNING] {h['file']}: blast radius {h['blast_radius']} — "
-            f"changes here affect {h['blast_radius']} other files",
-            file=sys.stderr,
-        )
-        findings += 1
-    for m in review.get("possibly_missing", []):
-        print(
-            f"[WARNING] {m['missing']}: usually changes with {m['coupled_to']} "
-            f"({m['coupling']:.0%} coupling) — missing from this change?",
-            file=sys.stderr,
-        )
-        findings += 1
-    if findings == 0:
-        print("No change impact warnings", file=sys.stderr)
-    else:
-        print(f"\n{findings} change impact warning(s)", file=sys.stderr)
 
 
 @app.command(name="json")
