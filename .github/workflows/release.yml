@@ -17,15 +17,16 @@ permissions:
 
 jobs:
   release:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      # Safe: branches filter restricts to main pushes only, not PRs. No untrusted code.
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout
+      # Safe: the job condition skips pull request runs.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout
         with:
           # Pin to the exact SHA that CI validated — prevents releasing an
           # untested commit if another push lands before this job starts.
-          # Safe: branches filter restricts to main, not PRs. No untrusted code.
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           # persist-credentials needed for git tag + push in the last step
