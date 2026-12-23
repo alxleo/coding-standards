@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,6 +46,14 @@ def record_host(port, key, *, remove=False):
             updated.replace(path)
 
 
+def build_image():
+    tools = tomllib.loads(Path("stock/mise.toml").read_text())["tools"]
+    args = []
+    for tool in ("node", "uv", "conftest", "just"):
+        args.extend(["--build-arg", f"{tool.upper()}_VERSION={tools[tool]}"])
+    return run("docker", "build", "-q", *args, "scripts/orca-vm", timeout=1800)
+
+
 def start(name, instance, config):
     identity = Path(config["identityFile"]).expanduser()
     public_key = Path(f"{identity}.pub").read_text().strip()
@@ -56,7 +65,7 @@ def start(name, instance, config):
     if not re.fullmatch(r"[a-zA-Z0-9_.:/-]+", base) or not re.fullmatch(r"[a-zA-Z0-9_.-]+", api_key):
         sys.exit("Invalid gateway URL or credential format.")
 
-    image = run("docker", "build", "-q", "scripts/orca-vm", timeout=1800)
+    image = build_image()
     resource = run(
         "docker",
         "run",
