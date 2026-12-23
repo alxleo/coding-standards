@@ -62,6 +62,7 @@
     ["mise", "conftest"],
     ["mise", "github:pmd/pmd"],
     ["mise", "java"],
+    ["mise", "just"],
     ["mise", "node"],
     ["mise", "npm:renovate"],
     ["mise", "uv"],
