@@ -60,8 +60,6 @@
     ["github-actions", "jdx/mise-action"],
     ["github-actions", "zizmorcore/zizmor-action"],
     ["mise", "conftest"],
-    ["mise", "github:pmd/pmd"],
-    ["mise", "java"],
     ["mise", "just"],
     ["mise", "node"],
     ["mise", "npm:renovate"],
