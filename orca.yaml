@@ -1,0 +1,11 @@
+scripts:
+  setup: uv sync --extra test && npm ci
+
+environmentRecipes:
+  - id: docker-ssh
+    name: Local Docker over SSH
+    passEnv: [DOCKER_CONTEXT, DOCKER_CONFIG, GH_CONFIG_DIR]
+    create: ./scripts/orca-vm/workspace.py create
+    suspend: ./scripts/orca-vm/workspace.py suspend
+    resume: ./scripts/orca-vm/workspace.py resume
+    destroy: ./scripts/orca-vm/workspace.py destroy

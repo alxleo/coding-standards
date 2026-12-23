@@ -12,6 +12,7 @@ dependencies = [
 test = [
     "pytest",
     "pytest-randomly",
+    "scipy",
 ]
 
 [tool.pytest.ini_options]

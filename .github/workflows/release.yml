@@ -45,7 +45,8 @@ jobs:
             echo "First release: v1.0.0"
           else
             # Skip if HEAD is already tagged (e.g. CI re-run)
-            if git tag --points-at HEAD | grep -qE '^v1\.'; then
+            head_tags=$(git tag --list 'v1.*' --points-at HEAD)
+            if [ -n "$head_tags" ]; then
               echo "HEAD is already tagged — skipping release"
               echo "next=" >> "$GITHUB_OUTPUT"
               exit 0
@@ -57,7 +58,7 @@ jobs:
             # Check commit messages since last tag for version bump signals
             commits=$(git log "${latest}..HEAD" --pretty=format:"%s" 2>/dev/null || echo "")
 
-            if echo "$commits" | grep -qiE '^feat(\(|:|!)'; then
+            if grep -qiE '^feat(\(|:|!)' <<< "$commits"; then
               # feat: or feat! → bump minor
               minor=$((minor + 1))
               patch=0
