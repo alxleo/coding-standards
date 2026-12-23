@@ -1,5 +1,5 @@
 name: Run stock lint
-description: Run the shared policy with MegaLinter, zizmor, Conftest and PMD CPD
+description: Run the shared policy with MegaLinter, zizmor and Conftest
 inputs:
   runtime:
     description: Execution runtime, image or per-linter
@@ -78,12 +78,12 @@ runs:
         key: stock-data-${{ inputs.runtime }}-${{ runner.arch }}-${{ inputs.cache-namespace }}-${{ hashFiles('policy/stock/Dockerfile.images', 'policy/stock/mega-linter.yml', 'policy/build-assets.yml') }}-${{ steps.cache-date.outputs.date }}
         restore-keys: stock-data-${{ inputs.runtime }}-${{ runner.arch }}-${{ inputs.cache-namespace }}-${{ hashFiles('policy/stock/Dockerfile.images', 'policy/stock/mega-linter.yml', 'policy/build-assets.yml') }}-
 
-    - name: Install Conftest and PMD
+    - name: Install Conftest and uv
       uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
         version: "2026.12.15"
         working_directory: policy/stock
-        install_args: ${{ inputs.runtime == 'per-linter' && ((inputs.consumer-config != '' || inputs.semgrep-config != '') && 'conftest github:pmd/pmd java uv' || 'conftest github:pmd/pmd java') || 'conftest github:pmd/pmd' }}
+        install_args: ${{ (inputs.consumer-config != '' || inputs.semgrep-config != '') && 'conftest uv' || 'conftest' }}
         cache: ${{ runner.environment != 'self-hosted' || inputs.ephemeral == 'true' }}
         cache_save: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
@@ -210,14 +210,6 @@ runs:
         ':(glob)**/docker-compose*.yml' ':(glob)**/docker-compose*.yaml' |
         xargs -0 -r conftest test --parser yaml --all-namespaces
         --policy ../policy/policies/compose --
-
-    - name: Report duplicate code with PMD CPD
-      if: ${{ !cancelled() && (steps.lint.outcome == 'success' || steps.lint.outcome == 'failure') }}
-      shell: bash
-      working-directory: source
-      run: >-
-        pmd cpd --language java --minimum-tokens 70 --dir .
-        --exclude .git --skip-duplicate-files --no-fail-on-violation
 
     - name: Save scanner databases on the default branch
       if: >-
