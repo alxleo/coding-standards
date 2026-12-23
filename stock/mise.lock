@@ -26,29 +26,31 @@ url_api = "https://api.github.com/repos/open-policy-agent/conftest/releases/asse
 provenance = "github-attestations"
 
 [[tools."github:pmd/pmd"]]
-version = "7.26.0"
+version = "7.30.0"
 backend = "github:pmd/pmd"
-specifiers = ["7.26.0"]
+specifiers = ["7.30.0"]
 
 [tools."github:pmd/pmd".options]
 asset_pattern = "pmd-dist-{{ version }}-bin.zip"
 version_prefix = "pmd_releases/"
 
 [tools."github:pmd/pmd"."platforms.linux-arm64"]
-checksum = "sha256:9f55cb7ff0e9f9a66dd2f005eaa370e84c8a4cd971b134aa14a930c4a283ebc9"
-url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.26.0/pmd-dist-7.26.0-bin.zip"
-url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/460968647"
+checksum = "sha256:14fbf34dbcb51e895e27c33898cd6d7e9d028b1cc22ae23a5e8b100f7538446e"
+checksum_source = "mise-versions"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.30.0/pmd-dist-7.30.0-bin.zip"
+url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/799722424"
 
 [tools."github:pmd/pmd"."platforms.linux-x64"]
-checksum = "sha256:9f55cb7ff0e9f9a66dd2f005eaa370e84c8a4cd971b134aa14a930c4a283ebc9"
-url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.26.0/pmd-dist-7.26.0-bin.zip"
-url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/460968647"
+checksum = "sha256:14fbf34dbcb51e895e27c33898cd6d7e9d028b1cc22ae23a5e8b100f7538446e"
+checksum_source = "mise-versions"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.30.0/pmd-dist-7.30.0-bin.zip"
+url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/799722424"
 
 [tools."github:pmd/pmd"."platforms.linux-x64-musl"]
-checksum = "sha256:9f55cb7ff0e9f9a66dd2f005eaa370e84c8a4cd971b134aa14a930c4a283ebc9"
+checksum = "sha256:14fbf34dbcb51e895e27c33898cd6d7e9d028b1cc22ae23a5e8b100f7538446e"
 checksum_source = "mise-versions"
-url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.26.0/pmd-dist-7.26.0-bin.zip"
-url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/460968647"
+url = "https://github.com/pmd/pmd/releases/download/pmd_releases/7.30.0/pmd-dist-7.30.0-bin.zip"
+url_api = "https://api.github.com/repos/pmd/pmd/releases/assets/799722424"
 
 [[tools.java]]
 version = "temurin-21.0.13.1+2.0.LTS"
