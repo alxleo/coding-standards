@@ -1,12 +1,1 @@
-# coding-standards
-
-Follow the [Markdown writing convention](README.md#docs). Run `just check` before pushing.
-
-The [stock workflow](.github/workflows/stock-lint.yml) checks out [the composite action](stock/action.yml) at the same revision. Keep scanner versions in [the image lock](stock/Dockerfile.images) aligned with [the file selectors](stock/file-selectors.json). Exercise changes with the [scanner contracts](stock/tests/test_contract.py).
-
-## Key constraints
-
-- Prefix Semgrep rule IDs with `coding-standards.` so consumers can use predictable `--exclude-rule` values. The [Semgrep validation hook](lint-configs/.pre-commit-config.yaml#L151) checks rule syntax and tests.
-- Keep consumer linter configs under `LINTER_RULES_PATH`. Keep `.editorconfig` at the repository root for directory-based discovery.
-- Pass scanner Git settings through `GIT_CONFIG_COUNT` and its key/value environment variables. Isolate global Git configuration in [tests](test/conftest.py).
-- Treat consumer files as read-only during scans. Use temporary copies for tools that modify files unless the caller explicitly requests fixes in image mode.
+@AGENTS.md
