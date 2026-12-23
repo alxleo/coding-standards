@@ -3,7 +3,7 @@ conftest = "0.71.1"
 uv = "0.14.0"
 # Only this repository's own CI installs the tools below.
 just = "1.60.0"
-node = "24.24.0"
+node = "26.15.1"
 "npm:renovate" = "44.264.1"
 
 [settings]
