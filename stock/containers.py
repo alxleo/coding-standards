@@ -440,6 +440,8 @@ def scan_semgrep_rules(image_task, args, paths):
         ref,
         "scan",
         "--strict",
+        # A busy runner can stall a cheap rule past the default five seconds, which --strict turns into a failure.
+        "--timeout=30",
         "--metrics=off",
         "--disable-version-check",
         *([] if args.advisory else ["--error"]),
