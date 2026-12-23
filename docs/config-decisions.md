@@ -9,10 +9,15 @@ Decisions made 2026-03-29. Revisit if assumptions change.
 - **Offline-first CI.** The image includes schemas, Semgrep rules and linter configs. Network-dependent checks such as zizmor pin verification and Trivy CVE scans run on a schedule. This makes default CI deterministic, avoids network latency and supports air-gapped use.
 
   Consumers can opt in to online checks with token passthrough via an env file or Git credential store. The default requires no token.
+
 - **MegaLinter cupcake base** — covers 18/34 tools. No larger flavor fills gaps.
+
 - **Custom Docker image** — FROM cupcake + 16 custom tools as plugins/installs.
+
 - **Multi-arch** via Custom Flavor Builder — amd64 (Gitea/GHA) + arm64 (Mac). All our tools are arm64-compatible.
+
 - **Reporting separated from image** — image lints + writes JSON. CI posts Gitea/GitHub statuses. Kills the "no Gitea reporter" blocker.
+
 - **Repo home**: this repo (coding-standards). Dockerfile + plugins + configs all here.
 
 ## Linter Selection
@@ -153,9 +158,11 @@ The legacy image includes Semgrep. Its PR self-lint skips the whole-repository S
 ### PRE_COMMANDS
 
 - git safe.directory + autocrlf fix (Docker UID mismatch).
+
 - Copy only `.editorconfig` and `.v8rignore` to the workspace for native discovery. CLI-addressable configs use `_CONFIG_FILE` and the rules directory.
 
   Since MegaLinter 10, a rules-directory file satisfies `active_only_if_file_found`. The bundled configs activate commitlint, ls-lint and codespell for every consumer. Commitlint checks only the last commit (`--last`), which even a shallow checkout includes.
+
 - npm ci guard (runs only if package-lock.json exists).
 
 ### Self-lint: MEGALINTER_CONFIG override
@@ -192,13 +199,21 @@ The legacy image includes Semgrep. Its PR self-lint skips the whole-repository S
 - Move advisory change-impact metrics to explicit `measure` and `blast-radius` runs. The filename-by-source scan dominated one consumer's blocking check before linting started.
 
   Deprecated manifest keys remain numeric zero sentinels for schema compatibility. Manifest checks share one Git-aware inventory to avoid repeatedly walking excluded and generated directories.
+
 - Semgrep: cached rulesets as JSON at build time (23.5s → 18.5s). Eliminates network fetch + YAML parsing (json.loads is 381x faster than ruamel.yaml). Rules refresh on image rebuild.
+
 - v8r ignore patterns: 28.5s → 5.7s (was validating files in node_modules/megalinter-reports)
+
 - Lychee cache + timeout: 19s → 1.8s (network timeout storms on transient 502s)
+
 - Trivy scanner trim: 9.5s → 5.3s (dropped secret/license, covered by gitleaks/license-checker)
+
 - Trivy DB pre-cached at build time: 12.6s → 3s (--skip-db-update at runtime)
+
 - jscpd → PMD-CPD: 177s → 5s (Java vs Node.js, Karp-Rabin matching)
+
 - Docker buildkit cache: `type=gha` → `type=registry` (moves off 10GB Actions quota, works on Gitea)
+
 - CI skip-rebuild: context-hash check, pull from GHCR on hit (3m23s → 10-30s)
 
 ### Monorepo scoping

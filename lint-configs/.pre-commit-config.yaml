@@ -1,5 +1,5 @@
-# Baseline pre-commit hooks — baked into the coding-standards action.
-# Runs in CI via the composite action. Consumer repos don't edit this file.
+# Hooks for this repository only: `just check` runs them locally and in CI.
+# Consumers get their linters from the stock workflow, not from this file.
 
 repos:
   # ── Standard hygiene ─────────────────────────────────────────
@@ -40,7 +40,7 @@ repos:
       - id: actionlint
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.28.0
+    rev: v1.33.1
     hooks:
       - id: zizmor
         args: ["-c", "lint-configs/.zizmor.yml"]
@@ -52,12 +52,12 @@ repos:
         name: rumdl
         entry: rumdl check --config lint-configs/.markdownlint-cli2.yaml
         language: python
-        additional_dependencies: [rumdl==0.2.47]
+        additional_dependencies: [rumdl==0.4.3]
         types: [markdown]
 
   # ── Commit message linting ─────────────────────────────────
   - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: v9.26.0
+    rev: v9.27.0
     hooks:
       - id: commitlint
         stages: [commit-msg]
@@ -67,7 +67,7 @@ repos:
   # Format BEFORE lint: format auto-fixes, then lint runs on clean code.
   # Wrong order (lint → format) causes double-run cycles in pre-commit.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.1
+    rev: v0.17.8
     hooks:
       - id: ruff-format
         args: [--config, lint-configs/ruff.toml]
@@ -98,7 +98,7 @@ repos:
 
   # ── Dockerfile linting ─────────────────────────────────────
   - repo: https://github.com/hadolint/hadolint
-    rev: v2.14.0
+    rev: v2.17.0
     hooks:
       - id: hadolint-docker
         args: [--config, lint-configs/.hadolint.yaml]
@@ -130,7 +130,7 @@ repos:
         name: prettier
         entry: prettier --check --ignore-unknown
         language: node
-        additional_dependencies: [prettier@3.9.6]
+        additional_dependencies: [prettier@3.10.3]
         args: [--config, lint-configs/.prettierrc]
         exclude: '\.md$'
 
