@@ -1,5 +1,5 @@
-# Baseline pre-commit hooks — baked into the coding-standards action.
-# Runs in CI via the composite action. Consumer repos don't edit this file.
+# Hooks for this repository only: `just check` runs them locally and in CI.
+# Consumers get their linters from the stock workflow, not from this file.
 
 repos:
   # ── Standard hygiene ─────────────────────────────────────────
