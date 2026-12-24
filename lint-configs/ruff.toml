@@ -43,7 +43,6 @@ select = [
   "ARG",     # unused function arguments
   # Exception handling
   "TRY",     # tryceratops
-  "EM",      # flake8-errmsg (greppable exception messages)
   # Code quality
   "RET",     # return style
   "RSE",     # raise style
@@ -59,12 +58,14 @@ select = [
 #   python-silent-fallback-or rule which correctly flags or-fallbacks.
 #   The ternary is the idiomatic fix semgrep recommends.
 # TRY300: moving return to else block is less readable in simple key-walk patterns.
-extend-per-file-ignores = { "**" = ["ISC001", "FURB110", "TRY300"] }
+# TRY003: forces `message = ...` on its own line before every raise.
+# PLR2004: turns self-explanatory numbers into constants such as HTTP_NOT_FOUND = 404.
+extend-per-file-ignores = { "**" = ["ISC001", "FURB110", "TRY300", "TRY003", "PLR2004"] }
 
 [lint.per-file-ignores]
-# Test files: allow assert, /tmp, subprocess, magic values, unused args, private access
-"test/**" = ["S101", "S108", "S603", "S607", "PLR2004", "ARG", "T20", "SLF001", "INP001"]
-"test_*" = ["S101", "S108", "S603", "S607", "PLR2004", "ARG", "T20", "SLF001", "INP001"]
+# Test files: allow assert, /tmp, subprocess, unused args, private access
+"test/**" = ["S101", "S108", "S603", "S607", "ARG", "T20", "SLF001", "INP001"]
+"test_*" = ["S101", "S108", "S603", "S607", "ARG", "T20", "SLF001", "INP001"]
 # Scripts: standalone files (not packages), allow /tmp, urllib, subprocess, print
 # ERA001: false-positives on nosemgrep comments. INP001: scripts/ is not a package.
 "scripts/**" = ["S108", "S310", "S603", "S607", "T20", "ERA001", "INP001"]
