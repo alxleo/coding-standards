@@ -13,10 +13,4 @@ The [stock workflow](.github/workflows/stock-lint.yml) checks out [the composite
 
 ## Orca workspaces
 
-For isolated or overnight work, check the current execution host before starting a new workspace. See the [workspace setup](README.md#orca-workspaces) and [recipe](orca.yaml).
-
-| Context | Action |
-| --- | --- |
-| Local Docker over SSH | Choose **Run on → Local Docker over SSH** (`docker-ssh`) for a fresh checkout. The recipe supplies `OPENAI_BASE_URL` and `OPENAI_API_KEY` for LiteLLM. Keep credentials out of logs and files. |
-| Docker Sandboxes (`sbx`) | Use the project's configured [Orca SSH target](https://docs.docker.com/sandboxes-cli/integrations/orca/) when available. Check the sandbox's own Git and model access. For unattended work, verify [detached mode](https://docs.docker.com/sandboxes-cli/usage/#keep-a-sandbox-running-in-the-background) before disconnecting. |
-| Inside either environment | Work in the current Git worktree. Check which coding CLI and model are available. Keep the Mac and workspace awake, use tmux for long jobs and push work you want to keep before deletion. |
+For isolated or overnight work, check the current execution host before starting a new workspace. Choose **Run on → Local Docker over SSH** (`docker-ssh`) for a fresh checkout. The recipe supplies `OPENAI_BASE_URL` and `OPENAI_API_KEY` for LiteLLM. Keep credentials out of logs and files. See the [workspace setup](README.md#orca-workspaces) and [recipe](orca.yaml).
