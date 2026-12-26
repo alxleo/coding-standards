@@ -4,7 +4,7 @@ uv = "0.14.0"
 # Only this repository's own CI installs the tools below.
 just = "1.60.0"
 node = "26.15.1"
-"npm:renovate" = "45.54.4"
+"npm:renovate" = "45.54.5"
 
 [settings]
 lockfile_platforms = ["linux-arm64", "linux-x64", "linux-x64-musl"]
