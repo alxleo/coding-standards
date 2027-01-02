@@ -12,5 +12,6 @@ rules:
       - ci.yml
   unpinned-uses:
     ignore:
-      # These hooks run only on this repository. They stay on version tags, which Renovate updates.
+      # Hooks stay on version tags, which Renovate updates. This affects only this repository's own `just check`:
+      # the stock check collects workflows and actions, never pre-commit files.
       - .pre-commit-config.yaml
