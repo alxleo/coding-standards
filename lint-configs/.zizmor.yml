@@ -10,3 +10,7 @@ rules:
       # Not build artifacts — cache poisoning risk is negligible.
       # zizmor matches on filename, not full path
       - ci.yml
+  unpinned-uses:
+    ignore:
+      # These hooks run only on this repository. They stay on version tags, which Renovate updates.
+      - .pre-commit-config.yaml
