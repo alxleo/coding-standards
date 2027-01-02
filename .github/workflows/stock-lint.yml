@@ -64,7 +64,7 @@ jobs:
         runtime: ${{ fromJSON(inputs.runner == '' && '["image","per-linter"]' || inputs.runtime == 'image' && '["image"]' || '["per-linter"]') }}
     runs-on: ${{ inputs.runner || (matrix.runtime == 'per-linter' && 'ubuntu-24.04-arm' || 'ubuntu-24.04') }}
     timeout-minutes: ${{ matrix.runtime == 'per-linter' && 35 || 20 }}
-    container: ${{ matrix.runtime == 'image' && 'ghcr.io/oxsecurity/megalinter-cupcake:v10.2.0@sha256:0e62d95de2e4388530579e1cdf531e3752ac70549ab78666c64429bd734dbae7' || '' }}
+    container: ${{ matrix.runtime == 'image' && 'ghcr.io/oxsecurity/megalinter-cupcake:v11.0.1@sha256:3a58de5eae17081e5fa824972e08c9237225df3d19b55e6bc5019ba59b5d1ff3' || '' }}
     steps:
       - name: Check out policy at the workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
