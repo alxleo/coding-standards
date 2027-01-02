@@ -10,3 +10,8 @@ rules:
       # Not build artifacts — cache poisoning risk is negligible.
       # zizmor matches on filename, not full path
       - ci.yml
+  unpinned-uses:
+    ignore:
+      # Hooks stay on version tags, which Renovate updates. This affects only this repository's own `just check`:
+      # the stock check collects workflows and actions, never pre-commit files.
+      - .pre-commit-config.yaml
