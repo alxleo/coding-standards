@@ -40,7 +40,7 @@ repos:
       - id: actionlint
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.33.1
+    rev: v1.34.0
     hooks:
       - id: zizmor
         args: ["-c", "lint-configs/.zizmor.yml"]
@@ -52,7 +52,7 @@ repos:
         name: rumdl
         entry: rumdl check --config lint-configs/.markdownlint-cli2.yaml
         language: python
-        additional_dependencies: [rumdl==0.4.4]
+        additional_dependencies: [rumdl==0.5.0]
         types: [markdown]
 
   # ── Commit message linting ─────────────────────────────────
@@ -98,7 +98,7 @@ repos:
 
   # ── Dockerfile linting ─────────────────────────────────────
   - repo: https://github.com/hadolint/hadolint
-    rev: v2.17.0
+    rev: v2.20.0
     hooks:
       - id: hadolint-docker
         args: [--config, lint-configs/.hadolint.yaml]
