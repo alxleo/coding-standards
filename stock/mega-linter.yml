@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/oxsecurity/megalinter/v10.2.0/megalinter/descriptors/schemas/megalinter-configuration.jsonschema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oxsecurity/megalinter/v11.0.1/megalinter/descriptors/schemas/megalinter-configuration.jsonschema.json
 ENABLE_LINTERS:
   - ACTION_ACTIONLINT
   - ANSIBLE_ANSIBLE_LINT
